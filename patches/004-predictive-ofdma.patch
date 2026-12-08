@@ -1,0 +1,1133 @@
+diff --git a/scratch/wifi-ofdma-mixed-traffic.cc b/scratch/wifi-ofdma-mixed-traffic.cc
+index 058f20b..fb18b8c 100644
+--- a/scratch/wifi-ofdma-mixed-traffic.cc
++++ b/scratch/wifi-ofdma-mixed-traffic.cc
+@@ -31,6 +31,7 @@
+ #include <fstream>
+ #include <iomanip>
+ #include <map>
++#include <set>
+ #include <sstream>
+ #include <string>
+ 
+@@ -65,6 +66,9 @@ std::ofstream g_packets;
+ std::ofstream g_scheduler;
+ std::ofstream g_mechanism;
+ std::ofstream g_phy;
++std::ofstream g_predictive;
++std::ofstream g_predictions;
++std::ofstream g_debt;
+ std::string g_runId;
+ 
+ std::string
+@@ -130,6 +134,18 @@ WriteAssociationMapping(Ptr<ApWifiMac> apMac,
+         g_flowByAid[aid] = flowIt->second;
+     }
+ 
++    std::set<uint16_t> llAids;
++    for (const auto& flow : g_flows)
++    {
++        if (flow.trafficClass == "LL")
++        {
++            llAids.insert(flow.aid);
++        }
++    }
++    auto scheduler = apMac->GetObject<RrMultiUserScheduler>();
++    NS_ABORT_MSG_IF(!scheduler, "Missing RR scheduler for verified AID mapping");
++    scheduler->SetLowLatencyAids(llAids);
++
+     g_mapping << "run_id,flow_id,traffic_class,sta_index,aid,mac,ip,port,tid,"
+                  "access_category,packet_size_bytes,offered_rate_bps,app_start_ns,app_stop_ns\n";
+     for (const auto& flow : g_flows)
+@@ -142,6 +158,51 @@ WriteAssociationMapping(Ptr<ApWifiMac> apMac,
+     }
+ }
+ 
++void
++PredictiveDecision(uint64_t decisionId,
++                   std::string policy,
++                   std::string aids,
++                   uint32_t evaluated,
++                   bool fallback,
++                   double predictedServiceNs,
++                   double actualServiceNs,
++                   bool applicationTimestampAvailable,
++                   uint64_t decisionRuntimeNs)
++{
++    g_predictive << g_runId << ',' << decisionId << ','
++                 << (actualServiceNs > 0.0 ? "executed" : "planned") << ','
++                 << policy << ',' << aids << ',' << evaluated << ',' << fallback << ','
++                 << std::fixed << std::setprecision(3) << predictedServiceNs << ','
++                 << actualServiceNs << ',' << applicationTimestampAvailable << ','
++                 << decisionRuntimeNs << '\n';
++}
++
++void
++PredictionObservation(uint64_t decisionId,
++                      uint16_t aid,
++                      int64_t generationNs,
++                      double pServe,
++                      double pDefer,
++                      bool riskUsed)
++{
++    g_predictions << g_runId << ',' << decisionId << ',' << aid << ',' << generationNs << ','
++                  << std::fixed << std::setprecision(9) << pServe << ',' << pDefer << ','
++                  << riskUsed << '\n';
++}
++
++void
++DebtObservation(uint64_t decisionId,
++                uint16_t aid,
++                uint32_t queueBytes,
++                uint64_t ackBytes,
++                double elapsedSeconds,
++                double debtBytes)
++{
++    g_debt << g_runId << ',' << decisionId << ',' << aid << ',' << queueBytes << ','
++           << ackBytes << ',' << std::fixed << std::setprecision(9) << elapsedSeconds << ','
++           << debtBytes << '\n';
++}
++
+ void
+ ApplicationTx(std::size_t flowIndex,
+               Ptr<const Packet> packet,
+@@ -305,6 +366,10 @@ main(int argc, char* argv[])
+     uint32_t seed{1};
+     uint64_t run{1};
+     bool useQueueAgePriority{false};
++    std::string policy{"rr"};
++    double llDeadlineMs{10.0};
++    double beTargetRatio{0.9};
++    bool conditionalHistory{false};
+ 
+     CommandLine cmd(__FILE__);
+     cmd.AddValue("outputDir", "Existing directory for output CSV files", outputDir);
+@@ -321,8 +386,19 @@ main(int argc, char* argv[])
+     cmd.AddValue("useQueueAgePriority",
+                  "Enable class-agnostic queue-head age ordering",
+                  useQueueAgePriority);
++    cmd.AddValue("policy", "rr, queue-age, edf, ll-aware, ll-aware-fairness, dabs-*, rap-*", policy);
++    cmd.AddValue("llDeadlineMs", "LL application deadline in milliseconds", llDeadlineMs);
++    cmd.AddValue("beTargetRatio", "BE ACK-byte target as a fraction of offered rate", beTargetRatio);
++    cmd.AddValue("conditionalHistory", "Condition service-time history on BE users in batch", conditionalHistory);
+     cmd.Parse(argc, argv);
+ 
++    if (useQueueAgePriority && policy == "rr")
++    {
++        policy = "queue-age"; // retain the old runner's exact CLI behavior
++    }
++    NS_ABORT_MSG_IF(llDeadlineMs <= 0.0 || beTargetRatio < 0.0 || beTargetRatio > 1.0,
++                    "Invalid deadline or BE target ratio");
++
+     NS_ABORT_MSG_IF(llPacketSize <= SeqTsSizeHeader().GetSerializedSize(),
+                     "LL packet must fit SeqTsSizeHeader");
+     NS_ABORT_MSG_IF(bePacketSize <= SeqTsSizeHeader().GetSerializedSize(),
+@@ -338,6 +414,9 @@ main(int argc, char* argv[])
+     OpenOutput(g_scheduler, outputDir + "/scheduler.csv");
+     OpenOutput(g_mechanism, outputDir + "/mechanism.csv");
+     OpenOutput(g_phy, outputDir + "/phy.csv");
++    OpenOutput(g_predictive, outputDir + "/predictive.csv");
++    OpenOutput(g_predictions, outputDir + "/predictions.csv");
++    OpenOutput(g_debt, outputDir + "/debt.csv");
+     g_packets << "run_id,event,time_ns,flow_id,traffic_class,sta_index,aid,mac,seq,"
+                  "bytes,source_timestamp_ns,delay_ns\n";
+     g_scheduler << "run_id,decision_id,phase,time_ns,link_id,access_category,scan_order,aid,"
+@@ -348,6 +427,12 @@ main(int argc, char* argv[])
+                    "sta_index\n";
+     g_phy << "run_id,phy_sequence,time_ns,aid,mac,traffic_class,sta_index,ru_type,ru_index,"
+              "mcs,nss,mpdu_count,psdu_bytes\n";
++    g_predictive << "run_id,decision_id,phase,policy,aids,evaluated,risk_fallback,"
++                    "predicted_service_ns,actual_service_ns,application_timestamp_available,"
++                    "decision_runtime_ns\n";
++    g_predictions << "run_id,decision_id,aid,application_generation_ns,"
++                   "p_on_time_if_served,p_on_time_if_deferred,risk_used\n";
++    g_debt << "run_id,decision_id,aid,queue_bytes,acked_bytes,elapsed_seconds,debt_bytes\n";
+ 
+     Config::SetDefault("ns3::WifiDefaultAckManager::DlMuAckSequenceType",
+                        EnumValue(WifiAcknowledgment::DL_MU_BAR_BA_SEQUENCE));
+@@ -387,7 +472,7 @@ main(int argc, char* argv[])
+                               "UseCentral26TonesRus",
+                               BooleanValue(false),
+                               "UseQueueAgePriority",
+-                              BooleanValue(useQueueAgePriority));
++                              BooleanValue(policy == "queue-age"));
+     mac.SetType("ns3::ApWifiMac",
+                 "EnableBeaconJitter",
+                 BooleanValue(false),
+@@ -469,6 +554,7 @@ main(int argc, char* argv[])
+         source.SetAttribute("PacketSize", UintegerValue(flow.packetSize));
+         source.SetAttribute("DataRate", DataRateValue(DataRate(flow.offeredRate)));
+         source.SetAttribute("EnableSeqTsSizeHeader", BooleanValue(true));
++        source.SetAttribute("EnableGenerationTimestampTag", BooleanValue(true));
+         auto sourceApps = source.Install(apNode.Get(0));
+         sourceApps.Start(appStart);
+         sourceApps.Stop(appStop);
+@@ -481,11 +567,21 @@ main(int argc, char* argv[])
+     NS_ASSERT(apMac);
+     auto scheduler = apMac->GetObject<RrMultiUserScheduler>();
+     NS_ABORT_MSG_IF(!scheduler, "RrMultiUserScheduler is not aggregated to AP");
++    const double beTargetMbps = DataRate(beRate).GetBitRate() / 1e6 * beTargetRatio;
++    scheduler->SetPredictivePolicy(policy,
++                                   MilliSeconds(llDeadlineMs),
++                                   beTargetMbps,
++                                   conditionalHistory);
+     scheduler->TraceConnectWithoutContext("CandidateObservation",
+                                           MakeCallback(&CandidateObservation));
+     scheduler->TraceConnectWithoutContext("FinalAllocation", MakeCallback(&FinalAllocation));
+     scheduler->TraceConnectWithoutContext("MechanismObservation",
+                                           MakeCallback(&MechanismObservation));
++    scheduler->TraceConnectWithoutContext("PredictiveDecision",
++                                          MakeCallback(&PredictiveDecision));
++    scheduler->TraceConnectWithoutContext("PredictionObservation",
++                                          MakeCallback(&PredictionObservation));
++    scheduler->TraceConnectWithoutContext("DebtObservation", MakeCallback(&DebtObservation));
+     apWifiDevice->GetPhy(0)->TraceConnectWithoutContext("PhyTxPsduBegin", MakeCallback(&PhyTx));
+ 
+     Simulator::Schedule(NanoSeconds(1),
+@@ -506,5 +602,8 @@ main(int argc, char* argv[])
+     g_scheduler.close();
+     g_mechanism.close();
+     g_phy.close();
++    g_predictive.close();
++    g_predictions.close();
++    g_debt.close();
+     return 0;
+ }
+diff --git a/src/applications/model/onoff-application.cc b/src/applications/model/onoff-application.cc
+index e9ce61f..b8f4437 100644
+--- a/src/applications/model/onoff-application.cc
++++ b/src/applications/model/onoff-application.cc
+@@ -27,6 +27,7 @@
+ #include "ns3/socket-factory.h"
+ #include "ns3/socket.h"
+ #include "ns3/string.h"
++#include "ns3/timestamp-tag.h"
+ #include "ns3/trace-source-accessor.h"
+ #include "ns3/udp-socket-factory.h"
+ #include "ns3/uinteger.h"
+@@ -85,6 +86,11 @@ OnOffApplication::GetTypeId()
+                           BooleanValue(false),
+                           MakeBooleanAccessor(&OnOffApplication::m_enableSeqTsSizeHeader),
+                           MakeBooleanChecker())
++            .AddAttribute("EnableGenerationTimestampTag",
++                          "Attach the packet's application creation time without changing on-air bytes",
++                          BooleanValue(false),
++                          MakeBooleanAccessor(&OnOffApplication::m_enableGenerationTimestampTag),
++                          MakeBooleanChecker())
+             .AddTraceSource("TxWithAddresses",
+                             "A new packet is created and is sent",
+                             MakeTraceSourceAccessor(&OnOffApplication::m_txTraceWithAddresses),
+@@ -270,6 +276,14 @@ OnOffApplication::SendPacket()
+         packet = Create<Packet>(m_pktSize);
+     }
+ 
++    if (m_enableGenerationTimestampTag)
++    {
++        TimestampTag existing;
++        if (!packet->PeekPacketTag(existing))
++        {
++            packet->AddPacketTag(TimestampTag(Simulator::Now()));
++        }
++    }
+     int actual = m_socket->Send(packet);
+     if ((unsigned)actual == m_pktSize)
+     {
+diff --git a/src/applications/model/onoff-application.h b/src/applications/model/onoff-application.h
+index 96ae419..096ad62 100644
+--- a/src/applications/model/onoff-application.h
++++ b/src/applications/model/onoff-application.h
+@@ -149,6 +149,7 @@ class OnOffApplication : public SourceApplication
+     uint32_t m_seq{0};                   //!< Sequence
+     Ptr<Packet> m_unsentPacket;          //!< Unsent packet cached for future attempt
+     bool m_enableSeqTsSizeHeader{false}; //!< Enable or disable the use of SeqTsSizeHeader
++    bool m_enableGenerationTimestampTag{false}; //!< Add an application creation timestamp tag
+ 
+     /// Callbacks for tracing the packet Tx events, includes source and destination addresses
+     TracedCallback<Ptr<const Packet>, const Address&, const Address&> m_txTraceWithAddresses;
+diff --git a/src/wifi/model/he/predictive-policy.h b/src/wifi/model/he/predictive-policy.h
+new file mode 100644
+index 0000000..74062c8
+--- /dev/null
++++ b/src/wifi/model/he/predictive-policy.h
+@@ -0,0 +1,430 @@
++/*
++ * SPDX-License-Identifier: GPL-2.0-only
++ * Project-side, side-effect-free decision model for the pinned ns-3.49 patch.
++ * This header deliberately has no simulator dependency so its search and
++ * probability calculations can be tested independently.
++ */
++#ifndef PREDICTIVE_OFDMA_POLICY_H
++#define PREDICTIVE_OFDMA_POLICY_H
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <limits>
++#include <map>
++#include <set>
++#include <string>
++#include <vector>
++
++namespace ns3::predictive
++{
++
++struct Candidate
++{
++    uint16_t aid{};
++    bool ll{};
++    uint32_t queueBytes{};
++    uint32_t headBytes{};
++    int64_t generationNs{};
++    int64_t macTimestampNs{};
++    double creditUs{};
++    std::size_t rrOrder{};
++};
++
++struct History
++{
++    double opportunityEwmaNs{1000000.0};
++    double serviceEwmaNs{800000.0};
++    std::vector<double> opportunityNs;
++    std::vector<double> serviceNs;
++    std::map<std::size_t, std::vector<double>> opportunityByBeCount;
++    std::map<std::size_t, std::vector<double>> serviceByBeCount;
++    std::map<std::size_t, double> serviceEwmaByBeCount;
++    std::map<uint16_t, double> beDebtBytes;
++};
++
++struct Config
++{
++    int64_t llDeadlineNs{10000000};
++    std::size_t maxStations{4};
++    std::size_t searchLimit{12};
++    std::size_t minRiskSamples{8};
++    double beTargetBytesPerSecond{1000000.0};
++    bool conditionalHistory{false};
++};
++
++struct Result
++{
++    std::vector<uint16_t> selected;
++    std::size_t evaluated{};
++    bool riskFallback{};
++    double score{};
++    double predictedServiceNs{};
++};
++
++inline double
++Clamp01(double value)
++{
++    return std::clamp(value, 0.0, 1.0);
++}
++
++inline bool
++IsRisk(const std::string& policy)
++{
++    return policy.rfind("rap-", 0) == 0;
++}
++
++inline bool
++IsFair(const std::string& policy)
++{
++    return policy == "ll-aware-fairness" || policy == "dabs-fair" || policy == "rap-fair";
++}
++
++inline bool
++IsGreedy(const std::string& policy)
++{
++    return policy == "dabs-greedy" || policy == "rap-greedy";
++}
++
++inline bool
++IsPredictive(const std::string& policy)
++{
++    static const std::set<std::string> names{"edf", "ll-aware", "ll-aware-fairness",
++                                              "dabs-greedy", "dabs-batch", "dabs-fair",
++                                              "rap-greedy", "rap-batch", "rap-fair"};
++    return names.contains(policy);
++}
++
++// A conservative, action-dependent proxy: simultaneous equal-RU users share the
++// PPDU duration, so the largest projected PSDU dominates its data portion.
++// Fixed 120 us control/ACK term and 600 ns/byte are cold-start parameters; the
++// measured service EWMA scales the proxy once feedback is available.
++inline double
++PredictedServiceNs(const std::vector<const Candidate*>& batch,
++                   const History& history,
++                   bool conditionalHistory = false)
++{
++    if (batch.empty())
++    {
++        return 0.0;
++    }
++    uint32_t maxBytes = 0;
++    for (const auto* candidate : batch)
++    {
++        maxBytes = std::max(maxBytes,
++                            std::min<uint32_t>(candidate->queueBytes,
++                                               std::max<uint32_t>(candidate->headBytes, 4096)));
++    }
++    const double cold = 120000.0 + 600.0 * maxBytes * batch.size() / 4.0;
++    const auto beCount = std::count_if(batch.begin(), batch.end(),
++                                      [](const Candidate* candidate) { return !candidate->ll; });
++    const auto conditional = history.serviceEwmaByBeCount.find(beCount);
++    const double measured = !conditionalHistory || conditional == history.serviceEwmaByBeCount.end() ?
++        history.serviceEwmaNs : conditional->second;
++    return std::clamp(0.5 * cold + 0.5 * measured, 100000.0, 5500000.0);
++}
++
++inline double
++EmpiricalProbability(double slackNs,
++                     double projectedServiceNs,
++                     const History& history,
++                     bool deferred,
++                     bool useRisk,
++                     std::size_t beCount = 0,
++                     std::size_t minRiskSamples = 8,
++                     bool conditionalHistory = false)
++{
++    if (slackNs <= 0.0)
++    {
++        return 0.0;
++    }
++    const double opportunity = deferred ? history.opportunityEwmaNs : 0.0;
++    const auto serviceIt = history.serviceByBeCount.find(beCount);
++    const auto opportunityIt = history.opportunityByBeCount.find(beCount);
++    const bool conditionalReady = serviceIt != history.serviceByBeCount.end() &&
++                                  opportunityIt != history.opportunityByBeCount.end() &&
++                                  serviceIt->second.size() >= minRiskSamples &&
++                                  opportunityIt->second.size() >= minRiskSamples;
++    const bool globalReady = history.serviceNs.size() >= minRiskSamples &&
++                             history.opportunityNs.size() >= minRiskSamples;
++    if (!useRisk || (conditionalHistory ? !conditionalReady : !globalReady))
++    {
++        return projectedServiceNs + opportunity <= slackNs ? 1.0 : 0.0;
++    }
++    std::size_t success = 0;
++    const auto& service = conditionalHistory ? serviceIt->second : history.serviceNs;
++    const auto& intervals = conditionalHistory ? opportunityIt->second : history.opportunityNs;
++    const std::size_t count = std::min(service.size(), intervals.size());
++    const auto meanIt = history.serviceEwmaByBeCount.find(beCount);
++    const double mean = !conditionalHistory || meanIt == history.serviceEwmaByBeCount.end() ?
++        history.serviceEwmaNs : meanIt->second;
++    const double scale = projectedServiceNs / std::max(mean, 1.0);
++    for (std::size_t j = 0; j < count; ++j)
++    {
++        const double time = service[j] * scale + (deferred ? intervals[j] : 0.0);
++        success += (time <= slackNs);
++    }
++    return count ? static_cast<double>(success) / count : 0.0;
++}
++
++inline double
++Score(const std::vector<const Candidate*>& batch,
++      const std::vector<Candidate>& all,
++      const History& history,
++      const Config& config,
++      const std::string& policy,
++      int64_t nowNs,
++      bool useRisk)
++{
++    if (batch.empty())
++    {
++        return -std::numeric_limits<double>::infinity();
++    }
++    const double serviceNs = PredictedServiceNs(batch, history, config.conditionalHistory);
++    const auto beCount = std::count_if(batch.begin(), batch.end(),
++                                      [](const Candidate* candidate) { return !candidate->ll; });
++    double utility = 0.0;
++    std::set<uint16_t> selected;
++    for (const auto* candidate : batch)
++    {
++        selected.insert(candidate->aid);
++    }
++    for (const auto& candidate : all)
++    {
++        if (!candidate.ll || candidate.generationNs < 0)
++        {
++            continue;
++        }
++        const double slack = static_cast<double>(candidate.generationNs +
++                                                 config.llDeadlineNs - nowNs);
++        const bool inBatch = selected.contains(candidate.aid);
++        if (slack <= 0.0)
++        {
++            // A packet that has missed its deadline must still receive service.
++            // Zero utility here creates a permanent starvation trap under load.
++            if (inBatch)
++            {
++                utility += 4.0;
++            }
++            continue;
++        }
++        if (policy == "edf")
++        {
++            if (inBatch)
++            {
++                utility += 0.5 + 1.0 / (1.0 + slack / 1000000.0);
++            }
++            continue;
++        }
++        if (policy == "ll-aware" || policy == "ll-aware-fairness")
++        {
++            if (inBatch)
++            {
++                const double age = static_cast<double>(nowNs - candidate.generationNs);
++                utility += 0.35 + 2.0 * Clamp01(age / config.llDeadlineNs);
++            }
++            continue;
++        }
++        if (inBatch)
++        {
++            const double pServe = EmpiricalProbability(slack, serviceNs, history, false, useRisk,
++                                                       beCount, config.minRiskSamples,
++                                                       config.conditionalHistory);
++            const double pDefer = EmpiricalProbability(slack,
++                                                        serviceNs,
++                                                        history,
++                                                        true,
++                                                        useRisk,
++                                                        beCount,
++                                                        config.minRiskSamples,
++                                                        config.conditionalHistory);
++            utility += 5.0 * std::max(0.0, pServe - pDefer) + 4.0 * pServe;
++        }
++    }
++    for (const auto* candidate : batch)
++    {
++        if (!candidate->ll)
++        {
++            const double expectedBytes = std::min<uint32_t>(candidate->queueBytes, 1200);
++            utility += 0.25 * expectedBytes / 1200.0;
++            if (IsFair(policy))
++            {
++                const auto it = history.beDebtBytes.find(candidate->aid);
++                const double debt = it == history.beDebtBytes.end() ? 0.0 : it->second;
++                utility += 0.15 * std::min(debt / 1200.0, 4.0);
++            }
++        }
++    }
++    // Per-batch airtime cost and RR tie preference are dimensionless. The
++    // microsecond term is deliberately small compared with a saved deadline.
++    utility -= 0.05 * serviceNs / 1000000.0;
++    for (const auto* candidate : batch)
++    {
++        utility += 0.000001 / (1.0 + candidate->rrOrder);
++    }
++    return utility;
++}
++
++inline Result
++Choose(const std::vector<Candidate>& candidates,
++       const History& history,
++       const Config& config,
++       const std::string& policy,
++       int64_t nowNs)
++{
++    Result result;
++    if (candidates.empty() || !IsPredictive(policy) || config.maxStations == 0)
++    {
++        return result;
++    }
++    const bool useRisk = IsRisk(policy);
++    std::vector<const Candidate*> pool;
++    for (const auto& candidate : candidates)
++    {
++        if (candidate.queueBytes && candidate.headBytes)
++        {
++            pool.push_back(&candidate);
++        }
++    }
++    // Bound factorial work for large STA counts using the original RR order.
++    if (pool.size() > config.searchLimit)
++    {
++        pool.resize(config.searchLimit);
++    }
++    const auto maxCount = std::min(config.maxStations, pool.size());
++    if (!maxCount)
++    {
++        return result;
++    }
++    auto updateBest = [&](const std::vector<const Candidate*>& batch) {
++        ++result.evaluated;
++        const double score = Score(batch, candidates, history, config, policy, nowNs, useRisk);
++        std::vector<uint16_t> aids;
++        for (const auto* candidate : batch)
++        {
++            aids.push_back(candidate->aid);
++        }
++        if (result.selected.empty() || score > result.score + 1e-12 ||
++            (std::abs(score - result.score) <= 1e-12 && aids < result.selected))
++        {
++            result.selected = std::move(aids);
++            result.score = score;
++            result.predictedServiceNs = PredictedServiceNs(batch, history,
++                                                           config.conditionalHistory);
++        }
++    };
++    if (IsGreedy(policy))
++    {
++        std::vector<const Candidate*> batch;
++        for (std::size_t step = 0; step < maxCount; ++step)
++        {
++            const Candidate* next = nullptr;
++            double bestGain = -std::numeric_limits<double>::infinity();
++            const double current = batch.empty() ? 0.0 :
++                Score(batch, candidates, history, config, policy, nowNs, useRisk);
++            for (const auto* candidate : pool)
++            {
++                if (std::find(batch.begin(), batch.end(), candidate) != batch.end())
++                {
++                    continue;
++                }
++                auto trial = batch;
++                trial.push_back(candidate);
++                const double gain = Score(trial, candidates, history, config, policy, nowNs,
++                                          useRisk) - current;
++                ++result.evaluated;
++                if (gain > bestGain + 1e-12 ||
++                    (std::abs(gain - bestGain) <= 1e-12 &&
++                     (!next || candidate->aid < next->aid)))
++                {
++                    bestGain = gain;
++                    next = candidate;
++                }
++            }
++            if (!next || (step && bestGain <= 0.0))
++            {
++                break;
++            }
++            batch.push_back(next);
++        }
++        if (!batch.empty())
++        {
++            result.selected.clear();
++            updateBest(batch);
++        }
++    }
++    else
++    {
++        // Exhaustive enumeration of 1..K subsets. At 8 STAs and K=4 this
++        // evaluates 162 batches; at larger N the RR-order bound limits work.
++        const std::size_t n = pool.size();
++        for (std::size_t mask = 1; mask < (std::size_t{1} << n); ++mask)
++        {
++            if (static_cast<std::size_t>(__builtin_popcountll(mask)) > maxCount)
++            {
++                continue;
++            }
++            std::vector<const Candidate*> batch;
++            for (std::size_t i = 0; i < n; ++i)
++            {
++                if (mask & (std::size_t{1} << i))
++                {
++                    batch.push_back(pool[i]);
++                }
++            }
++            updateBest(batch);
++        }
++    }
++    if (useRisk)
++    {
++        std::size_t beCount = 0;
++        for (const auto& candidate : candidates)
++        {
++            if (!candidate.ll && std::find(result.selected.begin(), result.selected.end(),
++                                           candidate.aid) != result.selected.end())
++            {
++                ++beCount;
++            }
++        }
++        if (config.conditionalHistory)
++        {
++            const auto it = history.serviceByBeCount.find(beCount);
++            result.riskFallback = it == history.serviceByBeCount.end() ||
++                                  it->second.size() < config.minRiskSamples;
++        }
++        else
++        {
++            result.riskFallback = history.serviceNs.size() < config.minRiskSamples ||
++                                  history.opportunityNs.size() < config.minRiskSamples;
++        }
++    }
++    return result;
++}
++
++inline void
++UpdateDebt(History& history,
++           const std::vector<Candidate>& candidates,
++           const std::map<uint16_t, uint64_t>& acknowledgedBytes,
++           double elapsedSeconds,
++           const Config& config)
++{
++    elapsedSeconds = std::clamp(elapsedSeconds, 0.0, 1.0);
++    for (const auto& candidate : candidates)
++    {
++        if (candidate.ll)
++        {
++            continue;
++        }
++        auto& debt = history.beDebtBytes[candidate.aid];
++        const double demand = candidate.queueBytes ?
++            std::min(config.beTargetBytesPerSecond * elapsedSeconds,
++                     static_cast<double>(candidate.queueBytes)) : 0.0;
++        const auto it = acknowledgedBytes.find(candidate.aid);
++        const double acknowledged = it == acknowledgedBytes.end() ? 0.0 : it->second;
++        debt = std::clamp(debt + demand - acknowledged, 0.0, 100000.0);
++    }
++}
++
++} // namespace ns3::predictive
++
++#endif
+diff --git a/src/wifi/model/he/rr-multi-user-scheduler.cc b/src/wifi/model/he/rr-multi-user-scheduler.cc
+index 9f0da3e..ae30714 100644
+--- a/src/wifi/model/he/rr-multi-user-scheduler.cc
++++ b/src/wifi/model/he/rr-multi-user-scheduler.cc
+@@ -14,13 +14,16 @@
+ #include "ns3/eht-frame-exchange-manager.h"
+ #include "ns3/log.h"
+ #include "ns3/simulator.h"
++#include "ns3/timestamp-tag.h"
+ #include "ns3/wifi-acknowledgment.h"
+ #include "ns3/wifi-mac-queue.h"
+ #include "ns3/wifi-protection.h"
+ #include "ns3/wifi-psdu.h"
+ 
+ #include <algorithm>
++#include <chrono>
+ #include <numeric>
++#include <sstream>
+ 
+ namespace ns3
+ {
+@@ -108,7 +111,22 @@ RrMultiUserScheduler::GetTypeId()
+                 "MechanismObservation",
+                 "Observation-only credit order and const queue occupancy counters.",
+                 MakeTraceSourceAccessor(&RrMultiUserScheduler::m_mechanismObservation),
+-                "ns3::RrMultiUserScheduler::MechanismObservationCallback");
++                "ns3::RrMultiUserScheduler::MechanismObservationCallback")
++            .AddTraceSource(
++                "PredictiveDecision",
++                "Project decision, bounded search and predicted versus executed service time.",
++                MakeTraceSourceAccessor(&RrMultiUserScheduler::m_predictiveDecision),
++                "ns3::RrMultiUserScheduler::PredictiveDecisionCallback")
++            .AddTraceSource(
++                "PredictionObservation",
++                "Past-only on-time probability for selected eligible application queue heads.",
++                MakeTraceSourceAccessor(&RrMultiUserScheduler::m_predictionObservation),
++                "ns3::RrMultiUserScheduler::PredictionObservationCallback")
++            .AddTraceSource(
++                "DebtObservation",
++                "BE service debt after elapsed-time and ACK feedback update.",
++                MakeTraceSourceAccessor(&RrMultiUserScheduler::m_debtObservation),
++                "ns3::RrMultiUserScheduler::DebtObservationCallback");
+     return tid;
+ }
+ 
+@@ -122,6 +140,29 @@ RrMultiUserScheduler::~RrMultiUserScheduler()
+     NS_LOG_FUNCTION_NOARGS();
+ }
+ 
++void
++RrMultiUserScheduler::SetPredictivePolicy(const std::string& policy,
++                                          Time llDeadline,
++                                          double beTargetMbps,
++                                          bool conditionalHistory)
++{
++    NS_ABORT_MSG_IF(policy != "rr" && policy != "queue-age" &&
++                        !predictive::IsPredictive(policy),
++                    "Unknown OFDMA policy: " << policy);
++    NS_ABORT_MSG_IF(llDeadline <= Seconds(0) || beTargetMbps < 0.0,
++                    "Deadline and BE target must be nonnegative and deadline nonzero");
++    m_predictivePolicy = policy;
++    m_llDeadline = llDeadline;
++    m_beTargetMbps = beTargetMbps;
++    m_conditionalHistory = conditionalHistory;
++}
++
++void
++RrMultiUserScheduler::SetLowLatencyAids(const std::set<uint16_t>& aids)
++{
++    m_llAids = aids;
++}
++
+ void
+ RrMultiUserScheduler::DoInitialize()
+ {
+@@ -133,6 +174,9 @@ RrMultiUserScheduler::DoInitialize()
+     m_apMac->TraceConnectWithoutContext(
+         "DeAssociatedSta",
+         MakeCallback(&RrMultiUserScheduler::NotifyStationDeassociated, this));
++    m_apMac->TraceConnectWithoutContext(
++        "AckedMpdu",
++        MakeCallback(&RrMultiUserScheduler::OnAckedMpdu, this));
+     for (const auto& ac : wifiAcList)
+     {
+         m_staListDl.insert({ac.first, {}});
+@@ -154,6 +198,9 @@ RrMultiUserScheduler::DoDispose()
+     m_apMac->TraceDisconnectWithoutContext(
+         "DeAssociatedSta",
+         MakeCallback(&RrMultiUserScheduler::NotifyStationDeassociated, this));
++    m_apMac->TraceDisconnectWithoutContext(
++        "AckedMpdu",
++        MakeCallback(&RrMultiUserScheduler::OnAckedMpdu, this));
+     MultiUserScheduler::DoDispose();
+ }
+ 
+@@ -829,6 +876,10 @@ RrMultiUserScheduler::TrySendingDlMuPpdu()
+     {
+         ApplyQueueAgePriority(primaryAc, tids);
+     }
++    else if (predictive::IsPredictive(m_predictivePolicy))
++    {
++        ApplyPredictivePriority(primaryAc, tids);
++    }
+ 
+     Ptr<HeConfiguration> heConfiguration = m_apMac->GetHeConfiguration();
+     NS_ASSERT(heConfiguration);
+@@ -1017,6 +1068,215 @@ RrMultiUserScheduler::ApplyQueueAgePriority(AcIndex primaryAc, const std::vector
+     });
+ }
+ 
++void
++RrMultiUserScheduler::OnAckedMpdu(Ptr<const WifiMpdu> mpdu)
++{
++    // This callback fires only after normal ACK or BlockAck confirmation.
++    // A-MPDU members are reported individually by WifiMac.
++    if (!mpdu || !mpdu->GetHeader().IsQosData())
++    {
++        return;
++    }
++    const auto& receiver = mpdu->GetOriginal()->GetHeader().GetAddr1();
++    for (const auto& [ac, stations] : m_staListDl)
++    {
++        for (const auto& station : stations)
++        {
++            if (station.address == receiver)
++            {
++                m_acknowledgedBytes[station.aid] += mpdu->GetPacket()->GetSize();
++                return;
++            }
++        }
++    }
++}
++
++void
++RrMultiUserScheduler::ApplyPredictivePriority(AcIndex primaryAc,
++                                               const std::vector<uint8_t>& tids)
++{
++    m_plannedAids.clear();
++    m_plannedServiceNs = 0.0;
++    m_applicationTimestampAvailable = true;
++    if (m_llAids.empty())
++    {
++        return; // mapping was not supplied; retain the original RR order
++    }
++    const auto now = Simulator::Now();
++    const double elapsedSeconds = m_previousOpportunity.IsZero() ? 0.0 :
++        (now - m_previousOpportunity).GetSeconds();
++    m_lastOpportunityIntervalNs = elapsedSeconds * 1e9;
++    if (!m_previousOpportunity.IsZero())
++    {
++        const double intervalNs = (now - m_previousOpportunity).GetNanoSeconds();
++        m_predictiveHistory.opportunityEwmaNs =
++            0.2 * intervalNs + 0.8 * m_predictiveHistory.opportunityEwmaNs;
++        auto& samples = m_predictiveHistory.opportunityNs;
++        samples.push_back(intervalNs);
++        if (samples.size() > 64)
++        {
++            samples.erase(samples.begin());
++        }
++    }
++    m_previousOpportunity = now;
++
++    std::vector<predictive::Candidate> candidates;
++    std::size_t rrOrder = 0;
++    for (const auto& station : m_staListDl[primaryAc])
++    {
++        for (uint8_t tid : tids)
++        {
++            if (!m_apMac->GetBaAgreementEstablishedAsOriginator(station.address, tid))
++            {
++                continue;
++            }
++            const auto ac = QosUtilsMapTidToAc(tid);
++            auto mpdu = m_apMac->GetQosTxop(ac)->PeekNextMpdu(m_linkId,
++                                                                tid,
++                                                                station.address);
++            if (!mpdu)
++            {
++                continue;
++            }
++            const auto queueId = MakeWifiUnicastQueueId(WIFI_QOSDATA_QUEUE,
++                                                        station.address,
++                                                        tid);
++            const auto queue = m_apMac->GetQosTxop(ac)->GetWifiMacQueue();
++            TimestampTag generation;
++            const bool tagged = mpdu->GetPacket()->PeekPacketTag(generation);
++            if (m_llAids.contains(station.aid) && !tagged)
++            {
++                m_applicationTimestampAvailable = false;
++            }
++            predictive::Candidate candidate;
++            candidate.aid = station.aid;
++            candidate.ll = m_llAids.contains(station.aid);
++            candidate.queueBytes = std::max(queue->GetNBytes(queueId), mpdu->GetPacket()->GetSize());
++            candidate.headBytes = mpdu->GetPacket()->GetSize();
++            candidate.generationNs = tagged ? generation.GetTimestamp().GetNanoSeconds() : -1;
++            candidate.macTimestampNs = mpdu->GetTimestamp().GetNanoSeconds();
++            candidate.creditUs = station.credits;
++            candidate.rrOrder = rrOrder;
++            candidates.push_back(candidate);
++            break; // use the first eligible TID head exactly as the RR loop does
++        }
++        ++rrOrder;
++    }
++    if (!m_applicationTimestampAvailable)
++    {
++        return; // never relabel MAC age as an end-to-end application deadline
++    }
++    predictive::Config config;
++    config.llDeadlineNs = m_llDeadline.GetNanoSeconds();
++    config.maxStations = m_nStations;
++    config.beTargetBytesPerSecond = m_beTargetMbps * 1e6 / 8.0;
++    config.conditionalHistory = m_conditionalHistory;
++    predictive::UpdateDebt(m_predictiveHistory,
++                           candidates,
++                           m_acknowledgedBytes,
++                           elapsedSeconds,
++                           config);
++    for (const auto& candidate : candidates)
++    {
++        if (candidate.ll)
++        {
++            continue;
++        }
++        m_debtObservation(m_currentObservationDecision,
++                          candidate.aid,
++                          candidate.queueBytes,
++                          m_acknowledgedBytes[candidate.aid],
++                          elapsedSeconds,
++                          m_predictiveHistory.beDebtBytes[candidate.aid]);
++    }
++    m_acknowledgedBytes.clear();
++    const auto searchStart = std::chrono::steady_clock::now();
++    const auto result = predictive::Choose(candidates,
++                                            m_predictiveHistory,
++                                            config,
++                                            m_predictivePolicy,
++                                            now.GetNanoSeconds());
++    m_decisionRuntimeNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                              std::chrono::steady_clock::now() - searchStart)
++                              .count();
++    m_plannedAids = result.selected;
++    m_plannedServiceNs = result.predictedServiceNs;
++    const bool riskUsed = predictive::IsRisk(m_predictivePolicy) && !result.riskFallback;
++    for (const auto& candidate : candidates)
++    {
++        if (!candidate.ll || candidate.generationNs < 0 ||
++            std::find(result.selected.begin(), result.selected.end(), candidate.aid) ==
++                result.selected.end())
++        {
++            continue;
++        }
++        const double slack = candidate.generationNs + config.llDeadlineNs -
++                             now.GetNanoSeconds();
++        const double pServe = predictive::EmpiricalProbability(slack,
++                                                                result.predictedServiceNs,
++                                                                m_predictiveHistory,
++                                                                false,
++                                                                riskUsed,
++                                                                std::count_if(result.selected.begin(),
++                                                                              result.selected.end(),
++                                                                              [this](uint16_t aid) {
++                                                                                  return !m_llAids.contains(aid);
++                                                                              }),
++                                                                config.minRiskSamples,
++                                                                config.conditionalHistory);
++        const double pDefer = predictive::EmpiricalProbability(slack,
++                                                                result.predictedServiceNs,
++                                                                m_predictiveHistory,
++                                                                true,
++                                                                riskUsed,
++                                                                std::count_if(result.selected.begin(),
++                                                                              result.selected.end(),
++                                                                              [this](uint16_t aid) {
++                                                                                  return !m_llAids.contains(aid);
++                                                                              }),
++                                                                config.minRiskSamples,
++                                                                config.conditionalHistory);
++        m_predictionObservation(m_currentObservationDecision,
++                                candidate.aid,
++                                candidate.generationNs,
++                                pServe,
++                                pDefer,
++                                riskUsed);
++    }
++    std::map<uint16_t, std::size_t> selectedOrder;
++    for (std::size_t order = 0; order < result.selected.size(); ++order)
++    {
++        selectedOrder[result.selected[order]] = order;
++    }
++    m_staListDl[primaryAc].sort([&selectedOrder](const MasterInfo& lhs, const MasterInfo& rhs) {
++        const auto left = selectedOrder.find(lhs.aid);
++        const auto right = selectedOrder.find(rhs.aid);
++        if (left == selectedOrder.end() || right == selectedOrder.end())
++        {
++            return left != selectedOrder.end(); // stable sort preserves RR order for the rest
++        }
++        return left->second < right->second;
++    });
++    std::ostringstream aids;
++    for (std::size_t index = 0; index < result.selected.size(); ++index)
++    {
++        if (index)
++        {
++            aids << ';';
++        }
++        aids << result.selected[index];
++    }
++    m_predictiveDecision(m_currentObservationDecision,
++                         m_predictivePolicy,
++                         aids.str(),
++                         result.evaluated,
++                         result.riskFallback,
++                         result.predictedServiceNs,
++                         0.0,
++                         true,
++                         m_decisionRuntimeNs);
++}
++
+ void
+ RrMultiUserScheduler::TraceCandidateObservation(const MasterInfo& info,
+                                                 int16_t tid,
+@@ -1296,6 +1556,57 @@ RrMultiUserScheduler::ComputeDlMuInfo()
+     }
+ 
+     NS_ASSERT(dlMuInfo.txParams.m_txDuration.has_value());
++    if (predictive::IsPredictive(m_predictivePolicy))
++    {
++        const double actualNs = dlMuInfo.txParams.m_txDuration->GetNanoSeconds();
++        m_predictiveHistory.serviceEwmaNs =
++            0.2 * actualNs + 0.8 * m_predictiveHistory.serviceEwmaNs;
++        auto& samples = m_predictiveHistory.serviceNs;
++        samples.push_back(actualNs);
++        if (samples.size() > 64)
++        {
++            samples.erase(samples.begin());
++        }
++        const auto beCount = std::count_if(m_candidates.begin(),
++                                          m_candidates.end(),
++                                          [this](const auto& candidate) {
++                                              return !m_llAids.contains(candidate.first->aid);
++                                          });
++        auto& conditionalEwma = m_predictiveHistory.serviceEwmaByBeCount[beCount];
++        conditionalEwma = conditionalEwma == 0.0 ?
++            actualNs : 0.2 * actualNs + 0.8 * conditionalEwma;
++        if (m_lastOpportunityIntervalNs > 0.0)
++        {
++            auto& serviceSamples = m_predictiveHistory.serviceByBeCount[beCount];
++            auto& intervalSamples = m_predictiveHistory.opportunityByBeCount[beCount];
++            serviceSamples.push_back(actualNs);
++            intervalSamples.push_back(m_lastOpportunityIntervalNs);
++            if (serviceSamples.size() > 64)
++            {
++                serviceSamples.erase(serviceSamples.begin());
++                intervalSamples.erase(intervalSamples.begin());
++            }
++        }
++        std::ostringstream actualAids;
++        std::size_t index = 0;
++        for (const auto& candidate : m_candidates)
++        {
++            if (index++)
++            {
++                actualAids << ';';
++            }
++            actualAids << candidate.first->aid;
++        }
++        m_predictiveDecision(m_currentObservationDecision,
++                             m_predictivePolicy,
++                             actualAids.str(),
++                             0,
++                             false,
++                             m_plannedServiceNs,
++                             actualNs,
++                             m_applicationTimestampAvailable,
++                             m_decisionRuntimeNs);
++    }
+     AcIndex primaryAc = m_edca->GetAccessCategory();
+     UpdateCredits(m_staListDl[primaryAc],
+                   *dlMuInfo.txParams.m_txDuration,
+diff --git a/src/wifi/model/he/rr-multi-user-scheduler.h b/src/wifi/model/he/rr-multi-user-scheduler.h
+index 8f474c5..d83dded 100644
+--- a/src/wifi/model/he/rr-multi-user-scheduler.h
++++ b/src/wifi/model/he/rr-multi-user-scheduler.h
+@@ -10,6 +10,7 @@
+ #define RR_MULTI_USER_SCHEDULER_H
+ 
+ #include "multi-user-scheduler.h"
++#include "predictive-policy.h"
+ 
+ #include "ns3/traced-callback.h"
+ #include "ns3/wifi-export.h"
+@@ -17,6 +18,8 @@
+ #include <cstdint>
+ #include <functional>
+ #include <list>
++#include <map>
++#include <set>
+ #include <string>
+ #include <vector>
+ 
+@@ -48,6 +51,14 @@ class WIFI_EXPORT RrMultiUserScheduler : public MultiUserScheduler
+     RrMultiUserScheduler();
+     ~RrMultiUserScheduler() override;
+ 
++    /** Configure a project experiment; rr retains the original scheduling path. */
++    void SetPredictivePolicy(const std::string& policy,
++                             Time llDeadline,
++                             double beTargetMbps,
++                             bool conditionalHistory = false);
++    /** AIDs are supplied from the verified static association mapping. */
++    void SetLowLatencyAids(const std::set<uint16_t>& aids);
++
+     Time GetExtraTimeForBsrpTfDurationId(uint8_t linkId) const override;
+ 
+     /**
+@@ -219,6 +230,8 @@ class WIFI_EXPORT RrMultiUserScheduler : public MultiUserScheduler
+      * @param tids TIDs considered by the existing RR candidate loop
+      */
+     void ApplyQueueAgePriority(AcIndex primaryAc, const std::vector<uint8_t>& tids);
++    void ApplyPredictivePriority(AcIndex primaryAc, const std::vector<uint8_t>& tids);
++    void OnAckedMpdu(Ptr<const WifiMpdu> mpdu);
+ 
+     /**
+      * Information stored for candidate stations
+@@ -232,6 +245,25 @@ class WIFI_EXPORT RrMultiUserScheduler : public MultiUserScheduler
+     bool m_enableBsrp;           //!< send a BSRP before an UL MU transmission
+     bool m_useCentral26TonesRus; //!< whether to allocate central 26-tone RUs
+     bool m_useQueueAgePriority;  //!< enable class-agnostic queue-head age ranking prototype
++    std::string m_predictivePolicy{"rr"}; //!< project policy, default preserves upstream RR
++    Time m_llDeadline{MilliSeconds(10)}; //!< deadline relative to app creation
++    double m_beTargetMbps{0.0}; //!< per-flow BE minimum service target
++    bool m_conditionalHistory{false}; //!< optional BE-count-conditioned predictor ablation
++    std::set<uint16_t> m_llAids; //!< verified LL AIDs from application flow mapping
++    predictive::History m_predictiveHistory; //!< past-only opportunity, service, debt state
++    Time m_previousOpportunity; //!< most recent DL decision time
++    double m_lastOpportunityIntervalNs{0.0}; //!< interval observed before this decision
++    std::map<uint16_t, uint64_t> m_acknowledgedBytes; //!< ACK-confirmed bytes since last decision
++    std::vector<uint16_t> m_plannedAids; //!< predicted batch to compare with executed batch
++    double m_plannedServiceNs{0.0}; //!< side-effect-free predicted batch duration
++    uint64_t m_decisionRuntimeNs{0}; //!< wall-clock cost of pure candidate search
++    bool m_applicationTimestampAvailable{true}; //!< true if all inspected LL heads carry a tag
++    TracedCallback<uint64_t, std::string, std::string, uint32_t, bool, double, double, bool, uint64_t>
++        m_predictiveDecision; //!< decision, policy, AIDs, search count, fallback, prediction, actual, tag
++    TracedCallback<uint64_t, uint16_t, int64_t, double, double, bool>
++        m_predictionObservation; //!< probabilities only for selected eligible application heads
++    TracedCallback<uint64_t, uint16_t, uint32_t, uint64_t, double, double>
++        m_debtObservation; //!< decision, BE AID, demand bytes, ACK bytes, elapsed s, debt bytes
+     uint32_t m_ulPsduSize;       //!< the size in byte of the solicited PSDU
+     std::map<AcIndex, std::list<MasterInfo>>
+         m_staListDl;                       //!< Per-AC list of stations (next to serve for DL first)

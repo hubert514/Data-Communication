@@ -340,6 +340,10 @@ def run_experiment(args):
         f"--seed={args.seed}",
         f"--run={args.rng_run}",
         f"--useQueueAgePriority={str(use_age).lower()}",
+        f"--policy={args.scheduler}",
+        f"--llDeadlineMs={args.deadline_ms}",
+        f"--beTargetRatio={args.be_target_ratio}",
+        f"--conditionalHistory={str(args.conditional_history).lower()}",
     ]
     command = [str(NS3 / "ns3"), "run", " ".join(target_args)]
     started_at = utc_now()
@@ -374,6 +378,9 @@ def run_experiment(args):
             "rng_run": args.rng_run,
             "tid": 0,
             "access_category": "AC_BE",
+            "ll_deadline_ms": args.deadline_ms,
+            "be_target_ratio": args.be_target_ratio,
+            "conditional_history": args.conditional_history,
         },
         "project_sha": git_output("rev-parse", "HEAD"),
         "project_dirty": git_output("status", "--porcelain"),
@@ -535,12 +542,21 @@ def parse_args():
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     run_parser = subparsers.add_parser("run", help="Run and validate one experiment")
-    run_parser.add_argument("--scheduler", choices=("rr", "queue-age"), required=True)
+    run_parser.add_argument(
+        "--scheduler",
+        choices=("rr", "queue-age", "edf", "ll-aware", "ll-aware-fairness",
+                 "dabs-greedy", "dabs-batch", "dabs-fair",
+                 "rap-greedy", "rap-batch", "rap-fair"),
+        required=True,
+    )
     run_parser.add_argument("--run-id", required=True)
     run_parser.add_argument("--output", type=Path, required=True)
     run_parser.add_argument("--duration", default="5s")
     run_parser.add_argument("--drain-time", default="200ms")
     run_parser.add_argument("--be-rate", default="8Mbps")
+    run_parser.add_argument("--deadline-ms", type=float, default=10.0)
+    run_parser.add_argument("--be-target-ratio", type=float, default=0.9)
+    run_parser.add_argument("--conditional-history", action="store_true")
     run_parser.add_argument("--seed", type=int, default=1)
     run_parser.add_argument("--rng-run", type=int, default=1)
     run_parser.set_defaults(func=run_experiment)
