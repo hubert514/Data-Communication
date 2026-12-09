@@ -1,0 +1,44 @@
+{
+  "schema": "predictive-exact-nonregression-v1",
+  "baseline_label": "rr-run2",
+  "candidate_label": "be12-run2-rr",
+  "files": {
+    "mapping.csv": {
+      "rows": 8,
+      "common_fields_exact": true,
+      "baseline_sha256": "8dfd15d26257a5b236c44d2b36490723b1bc87c960b3bd018d60e06deda21c7d",
+      "candidate_sha256": "aafc2bdbec02b0526672feeb923b25975f8500b2c702671e511ac414d43a05aa",
+      "ignored_fields": [
+        "run_id"
+      ]
+    },
+    "packet-events.csv": {
+      "rows": 52875,
+      "common_fields_exact": true,
+      "baseline_sha256": "4003bff6143874d5e647a042adf6d1170868c94999c82ad43274e20c55f3e533",
+      "candidate_sha256": "4b0aa96a706e1bd87ac22817db454ae5392bfaf5e5c2450286a6b5fd3ff44b10",
+      "ignored_fields": [
+        "run_id"
+      ]
+    },
+    "scheduler.csv": {
+      "rows": 31480,
+      "common_fields_exact": true,
+      "baseline_sha256": "727eb4a72dfd0c8f03b580b13e14f035f26682920b347b9a168689633120c42a",
+      "candidate_sha256": "1d2f97662df21e2e4df603d9111c66ac2ffb2732fc3ee1eee07a4ddff936b762",
+      "ignored_fields": [
+        "run_id"
+      ]
+    },
+    "phy.csv": {
+      "rows": 5432,
+      "common_fields_exact": true,
+      "baseline_sha256": "53ed2e3d31a36aa694a6c295c59fe04f9f3476cee80e380124678a1b0fa8f479",
+      "candidate_sha256": "6828eb02a7111be784f0a42201a1e8ce6945bf87409c1ac36bcc8acd67c3a477",
+      "ignored_fields": [
+        "mpdu_count",
+        "run_id"
+      ]
+    }
+  }
+}

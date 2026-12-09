@@ -1,0 +1,123 @@
+{
+  "schema": "predictive-ofdma-matrix-v1",
+  "policies": [
+    "rr",
+    "queue-age",
+    "edf",
+    "ll-aware",
+    "ll-aware-fairness",
+    "dabs-greedy",
+    "dabs-batch",
+    "dabs-fair",
+    "rap-greedy",
+    "rap-batch",
+    "rap-fair"
+  ],
+  "loads_mbps_per_flow": [
+    12
+  ],
+  "rng_runs": [
+    1
+  ],
+  "duration": "1s",
+  "deadline_ms": 10.0,
+  "be_target_ratio": 0.9,
+  "raw_root": ".local/predictive-matrix-conditional-1s",
+  "checksums": {
+    "be12-run1-rr": {
+      "mapping.csv": "def41b3bd47d579161c2a5d3795c2560040fb27baf630ee59940c6ce21a178f4",
+      "packet-events.csv": "8c20f3eb18ee3245a3b673bbc460d17558733139e005b2ff15d21c73c12f66f0",
+      "scheduler.csv": "0b07e2a2bd51672ab2750d8c4bf9367a401dbe6c591c84f596161d45aa1055b7",
+      "phy.csv": "8debab767b1e3aa872cbbf48821465db077735769c6955097a0823ce8bcbd969",
+      "predictive.csv": "7ac3f3b63077ce73c09717cc82a42ed803115bf7cf91236faf68a7a4d17a50a2",
+      "predictions.csv": "ad996d2b400d8da4e62997da04804ea56e5f272aa27bad1ab6c9933e6927f443"
+    },
+    "be12-run1-queue-age": {
+      "mapping.csv": "4d473978af330497606db038775b21fe95065f8abdbfe158ae1f6b0214004402",
+      "packet-events.csv": "5b669ebe302cd20b18adc9695dc8eee4b5ddf63c9c75b733b4b89400bcc6d0fa",
+      "scheduler.csv": "45b05fb6c636b02461e9c9980b849e09b44877502b3f68ecb6a874e71030e1a8",
+      "phy.csv": "095577d48b8054625e2ccc9a5e64601738b7b1cd5f37032f6c1459f19378bc23",
+      "predictive.csv": "7ac3f3b63077ce73c09717cc82a42ed803115bf7cf91236faf68a7a4d17a50a2",
+      "predictions.csv": "ad996d2b400d8da4e62997da04804ea56e5f272aa27bad1ab6c9933e6927f443"
+    },
+    "be12-run1-edf": {
+      "mapping.csv": "82872fc8a9b31c2502d6dc4cb52885ed57aafdb4325636c4de246e58bf474386",
+      "packet-events.csv": "1fceba4049ed45d4684d08ad633ded2d7f45a24467311ed5e87ea1e4ad867e34",
+      "scheduler.csv": "df98b7df35f1c559c01b32bf58cfe553c321604f461c1d344f1dbf6c3af82974",
+      "phy.csv": "8dfaf256d28f856747a49e60544737508654abbfc1523bd4bdf548ff0782855f",
+      "predictive.csv": "15755612619fe6c431f7900a8b5032c73780be7e5d0df13df09240195e902c9a",
+      "predictions.csv": "77328002a0ed644b7e4d921f746bd2549e4b301bd633bbea9e142fd005686823"
+    },
+    "be12-run1-ll-aware": {
+      "mapping.csv": "57cd1a6d93248c8dce49a84ca93fbe5b0b72644aec543e4fcf51449ec63d8327",
+      "packet-events.csv": "d16548b0dbfac01fa946e920358c4ba342a45aed35acf1ae3257a33b0b54a33f",
+      "scheduler.csv": "a4606947c054e95b011f23ca4ed40c79f1d2b4fa62a680a6d7ab586f0bd0d599",
+      "phy.csv": "e6a5a4422e298f4880c134838ba90f4ae283c5a5f106146a4619ac1085c7f784",
+      "predictive.csv": "087674cb1594fe43007eee92a476f5d958499e0e2f633e1bb1ae83b4f6656ee8",
+      "predictions.csv": "7acc750c66fc78292ec0a2cd71a2b7514663a0343a96c74f0748a224df19d342"
+    },
+    "be12-run1-ll-aware-fairness": {
+      "mapping.csv": "19569a7eb77a86b18b91bbe6823af59a16e2623f945c91be8ad37090b5a6bd95",
+      "packet-events.csv": "4a5d067015582320b113f33320dcb3dd6f7fcf37927419c529f200a862e38686",
+      "scheduler.csv": "ac1e2294ba3e4a93ad6780bb7b5015de6e16c9826f2d18caa131a01ce1f689d2",
+      "phy.csv": "2f710c7deb59cffcd3eea19948c5002b069182b2a9a1affcd2ce38c0f8634dce",
+      "predictive.csv": "afa37190223139b8c72dee9ed037aa907d94fa34331d9c12f5392022dbe3c387",
+      "predictions.csv": "30618548062a88fa5456d4eadae3f3a5cac26e3b6197884a227d027c369209c4"
+    },
+    "be12-run1-dabs-greedy": {
+      "mapping.csv": "203db3fb517b07211752d8a82a69aa747a3789f20e4b25385582185b21be3b1e",
+      "packet-events.csv": "d597a2db7097895b0adb11ce47d037562d1766489013085e7952ee552df1a63d",
+      "scheduler.csv": "e3af58a3183977c705f8104300691e0cb6cf11d577c60d549e66207c18ebfe4a",
+      "phy.csv": "aa44fe9bb3d9704ba9540434a6c96e5b4c279bf108d61af6ddf67097420862ff",
+      "predictive.csv": "1180a9ee0d25e75a7b4b0f5438b1c00ffd1bad276aded94c1c2f2cc3ba8b9b94",
+      "predictions.csv": "6992b5a142e5a33ed8654feaed052990d27e25b607fd958325d85495bd8e7c9c"
+    },
+    "be12-run1-dabs-batch": {
+      "mapping.csv": "bf281644ed2a016292454589eb2bfc5e67b2b83b61b8ee64a5c529c5ff8bd6f3",
+      "packet-events.csv": "874f9b03cbcb8de5a887dd39b05119aaa3240a0d06636e12c03610910015615a",
+      "scheduler.csv": "215eb9a0e3e43bad9722203e6cdf7d7dbea1bba0c2449aeaede35d28be91d7a7",
+      "phy.csv": "cf1631eea14dfd1dd42f88aec5a6a5f27c412e0e426cae391648708f30d1a1bc",
+      "predictive.csv": "1948877664235e1d6d88a169431080f38abe27567522e35a704c6efa3a49b82d",
+      "predictions.csv": "e2b27d8c9acfde276b3565d4edfd2c67bc29127e4cd722ab85f98a12e5fa3fc3"
+    },
+    "be12-run1-dabs-fair": {
+      "mapping.csv": "7a02e16a846672d4c56f3ce376944c9e94808373180b41c54124d447dc1b43e2",
+      "packet-events.csv": "b0d1c229adeb4f0dd67b7ddd59119b814a100ce5413b68584660fdf52bc0f60a",
+      "scheduler.csv": "aa82a62fe5a49b3859666b9e319395a4615f0f15e085a2699ee5c8cd637762ca",
+      "phy.csv": "845ed749423e925b9ff7ef536c7b713cc901fb7cf0fc7b3d5b49ec4e78aaf514",
+      "predictive.csv": "86cdf42049d4f087120ea145df0259d196784cc1dd1c82ae1897ba077a3fc5c2",
+      "predictions.csv": "856a224f14a3f10763d60eb02848b3406326d48ab35a406be895ce944cc499d5"
+    },
+    "be12-run1-rap-greedy": {
+      "mapping.csv": "f23882face05f5cdf31a60360cc90c6576df6d16d9a086d1938823de969b6f02",
+      "packet-events.csv": "de5b2b20b24d20abb2875711245f5d23caf063813015ce61575a57385dc5eac3",
+      "scheduler.csv": "f03426f0710fd58726fd427746e0f1926308ac026f736cfa62ec9eb517213fa1",
+      "phy.csv": "1e98bfaf4fa39b55d25176fc2e01ebfc3a1c412488ce816a234e17fef6e14a44",
+      "predictive.csv": "26eec609d594e5e4325653774db10874b324cea6800a25704538e6920f884708",
+      "predictions.csv": "219b24c98b79e63d0f0141ec64026a300ccf51c845df3af0d59cc12f8b18f40f"
+    },
+    "be12-run1-rap-batch": {
+      "mapping.csv": "656e3fe788cf2d79e41cac1360c6cb3bfdbc398e7231e620f9b4eccd325b66f7",
+      "packet-events.csv": "3dc0db30f0eb2d1ca7a3bf80654462596e1a7dd0b229b780a7364f76d4707581",
+      "scheduler.csv": "a71882484d306c5715fde97682e9b1f5941781b3585c2c37a0ee4fce3545cc9b",
+      "phy.csv": "0b3a824c75080f1311f8567318ca2186cd82936be91f1403bbad76f1df1b54c7",
+      "predictive.csv": "821853a59b587798899b11dd8631b6aaf62433b644417afcf396d5f6ae092245",
+      "predictions.csv": "e24dee5d8c6e819e8d8e1ef6dace67f36d8ac8c575b4d3a68a99bc0b4b091d6d"
+    },
+    "be12-run1-rap-fair": {
+      "mapping.csv": "42ecba46749a3562d15ca99ba0f6f11f5b190865dbd52f0de121294e0aecc19c",
+      "packet-events.csv": "f664a2124538769578a0cec58d07fd08ccce4d80047a153e0f96f93a586d5deb",
+      "scheduler.csv": "bf74ad9f35d8d9fd8de7821ff14117c15fcf2bc2cff6e27afa0a092c838b5bf3",
+      "phy.csv": "03ebc7b2815978b942b4b9f50d9b8497caf4b12455b141fe5a8320d1309264bb",
+      "predictive.csv": "77de6fa7c334cfc53b9bd03d1a41d812e2831cae03ed3a45a7b2095b16c13a18",
+      "predictions.csv": "2b40fa3d222b92e3e2adb2f4df6222a17f97ab5ea3add4b59b8aaa49e3ebb387"
+    }
+  },
+  "source_checksums": {
+    "patches/004-predictive-ofdma.patch": "450d55944b1b9ca174e25ee4050bbb7b12f5d0fccb88bbb03c6fdb189e5ecad7",
+    "scheduler/predictive-policy.h": "2213f466fd1f5b7b481c1752cc3f38efafa6bdeffa9f54b0d2acedb685f74505",
+    "scripts/mixed_traffic_checkpoint.py": "b04d2d17ff1a19c7bcbab42d3403bb0477cd6c496a0662d50e5bd42c4e678458",
+    "scripts/predictive_analysis.py": "a3efffebf1d8a063b1493d656738ee52b8f27dc2a2607c77e2b7750e1e735131",
+    "scripts/predictive_matrix.py": "f6871ca1176aa278ee08dd9b3ea92cb9cd2e7c7a11ca454752b750669034f4fd"
+  }
+}

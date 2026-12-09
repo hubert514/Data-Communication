@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500">
+<rect width="900" height="500" fill="white"/>
+<text x="450" y="30" text-anchor="middle" font-size="20" font-family="sans-serif">RAP-batch scheduler timeline, 100 ms</text>
+<line x1="80" y1="65" x2="800" y2="65" stroke="#e5e7eb"/>
+<text x="70" y="69" text-anchor="end" font-size="12" font-family="sans-serif">AID 1</text>
+<line x1="80" y1="108" x2="800" y2="108" stroke="#e5e7eb"/>
+<text x="70" y="112" text-anchor="end" font-size="12" font-family="sans-serif">AID 2</text>
+<line x1="80" y1="151" x2="800" y2="151" stroke="#e5e7eb"/>
+<text x="70" y="155" text-anchor="end" font-size="12" font-family="sans-serif">AID 3</text>
+<line x1="80" y1="194" x2="800" y2="194" stroke="#e5e7eb"/>
+<text x="70" y="198" text-anchor="end" font-size="12" font-family="sans-serif">AID 4</text>
+<line x1="80" y1="237" x2="800" y2="237" stroke="#e5e7eb"/>
+<text x="70" y="241" text-anchor="end" font-size="12" font-family="sans-serif">AID 5</text>
+<line x1="80" y1="280" x2="800" y2="280" stroke="#e5e7eb"/>
+<text x="70" y="284" text-anchor="end" font-size="12" font-family="sans-serif">AID 6</text>
+<line x1="80" y1="323" x2="800" y2="323" stroke="#e5e7eb"/>
+<text x="70" y="327" text-anchor="end" font-size="12" font-family="sans-serif">AID 7</text>
+<line x1="80" y1="366" x2="800" y2="366" stroke="#e5e7eb"/>
+<text x="70" y="370" text-anchor="end" font-size="12" font-family="sans-serif">AID 8</text>
+<circle cx="91.0" cy="108" r="3" fill="#2563eb"/>
+<circle cx="91.0" cy="151" r="3" fill="#2563eb"/>
+<circle cx="91.0" cy="194" r="3" fill="#2563eb"/>
+<circle cx="91.0" cy="323" r="3" fill="#6b7280"/>
+<circle cx="131.1" cy="65" r="3" fill="#2563eb"/>
+<circle cx="131.1" cy="366" r="3" fill="#6b7280"/>
+<circle cx="131.1" cy="237" r="3" fill="#6b7280"/>
+<circle cx="131.1" cy="280" r="3" fill="#6b7280"/>
+<circle cx="171.7" cy="65" r="3" fill="#2563eb"/>
+<circle cx="171.7" cy="108" r="3" fill="#2563eb"/>
+<circle cx="171.7" cy="151" r="3" fill="#2563eb"/>
+<circle cx="171.7" cy="194" r="3" fill="#2563eb"/>
+<circle cx="176.2" cy="366" r="3" fill="#6b7280"/>
+<circle cx="176.2" cy="237" r="3" fill="#6b7280"/>
+<circle cx="176.2" cy="280" r="3" fill="#6b7280"/>
+<circle cx="176.2" cy="323" r="3" fill="#6b7280"/>
+<circle cx="215.9" cy="366" r="3" fill="#6b7280"/>
+<circle cx="215.9" cy="237" r="3" fill="#6b7280"/>
+<circle cx="215.9" cy="280" r="3" fill="#6b7280"/>
+<circle cx="215.9" cy="323" r="3" fill="#6b7280"/>
+<circle cx="256.6" cy="65" r="3" fill="#2563eb"/>
+<circle cx="256.6" cy="108" r="3" fill="#2563eb"/>
+<circle cx="256.6" cy="151" r="3" fill="#2563eb"/>
+<circle cx="256.6" cy="194" r="3" fill="#2563eb"/>
+<circle cx="261.8" cy="366" r="3" fill="#6b7280"/>
+<circle cx="261.8" cy="237" r="3" fill="#6b7280"/>
+<circle cx="261.8" cy="280" r="3" fill="#6b7280"/>
+<circle cx="261.8" cy="323" r="3" fill="#6b7280"/>
+<circle cx="302.2" cy="65" r="3" fill="#2563eb"/>
+<circle cx="302.2" cy="108" r="3" fill="#2563eb"/>
+<circle cx="302.2" cy="151" r="3" fill="#2563eb"/>
+<circle cx="302.2" cy="366" r="3" fill="#6b7280"/>
+<circle cx="341.9" cy="194" r="3" fill="#2563eb"/>
+<circle cx="341.9" cy="237" r="3" fill="#6b7280"/>
+<circle cx="341.9" cy="280" r="3" fill="#6b7280"/>
+<circle cx="341.9" cy="323" r="3" fill="#6b7280"/>
+<circle cx="382.4" cy="194" r="3" fill="#2563eb"/>
+<circle cx="382.4" cy="65" r="3" fill="#2563eb"/>
+<circle cx="382.4" cy="108" r="3" fill="#2563eb"/>
+<circle cx="382.4" cy="151" r="3" fill="#2563eb"/>
+<circle cx="387.0" cy="237" r="3" fill="#6b7280"/>
+<circle cx="387.0" cy="280" r="3" fill="#6b7280"/>
+<circle cx="387.0" cy="323" r="3" fill="#6b7280"/>
+<circle cx="387.0" cy="366" r="3" fill="#6b7280"/>
+<circle cx="426.7" cy="237" r="3" fill="#6b7280"/>
+<circle cx="426.7" cy="280" r="3" fill="#6b7280"/>
+<circle cx="426.7" cy="323" r="3" fill="#6b7280"/>
+<circle cx="426.7" cy="366" r="3" fill="#6b7280"/>
+<circle cx="466.6" cy="194" r="3" fill="#2563eb"/>
+<circle cx="466.6" cy="65" r="3" fill="#2563eb"/>
+<circle cx="466.6" cy="108" r="3" fill="#2563eb"/>
+<circle cx="466.6" cy="151" r="3" fill="#2563eb"/>
+<circle cx="471.9" cy="237" r="3" fill="#6b7280"/>
+<circle cx="471.9" cy="280" r="3" fill="#6b7280"/>
+<circle cx="471.9" cy="323" r="3" fill="#6b7280"/>
+<circle cx="471.9" cy="366" r="3" fill="#6b7280"/>
+<circle cx="512.4" cy="194" r="3" fill="#2563eb"/>
+<circle cx="512.4" cy="65" r="3" fill="#2563eb"/>
+<circle cx="512.4" cy="108" r="3" fill="#2563eb"/>
+<circle cx="512.4" cy="237" r="3" fill="#6b7280"/>
+<circle cx="552.6" cy="151" r="3" fill="#2563eb"/>
+<circle cx="552.6" cy="280" r="3" fill="#6b7280"/>
+<circle cx="552.6" cy="323" r="3" fill="#6b7280"/>
+<circle cx="552.6" cy="366" r="3" fill="#6b7280"/>
+<circle cx="592.3" cy="151" r="3" fill="#2563eb"/>
+<circle cx="592.3" cy="194" r="3" fill="#2563eb"/>
+<circle cx="592.3" cy="65" r="3" fill="#2563eb"/>
+<circle cx="592.3" cy="280" r="3" fill="#6b7280"/>
+<circle cx="632.3" cy="108" r="3" fill="#2563eb"/>
+<circle cx="632.3" cy="323" r="3" fill="#6b7280"/>
+<circle cx="632.3" cy="366" r="3" fill="#6b7280"/>
+<circle cx="632.3" cy="237" r="3" fill="#6b7280"/>
+<circle cx="672.7" cy="108" r="3" fill="#2563eb"/>
+<circle cx="672.7" cy="151" r="3" fill="#2563eb"/>
+<circle cx="672.7" cy="194" r="3" fill="#2563eb"/>
+<circle cx="672.7" cy="65" r="3" fill="#2563eb"/>
+<circle cx="677.1" cy="323" r="3" fill="#6b7280"/>
+<circle cx="677.1" cy="366" r="3" fill="#6b7280"/>
+<circle cx="677.1" cy="280" r="3" fill="#6b7280"/>
+<circle cx="677.1" cy="237" r="3" fill="#6b7280"/>
+<circle cx="717.1" cy="323" r="3" fill="#6b7280"/>
+<circle cx="717.1" cy="366" r="3" fill="#6b7280"/>
+<circle cx="717.1" cy="280" r="3" fill="#6b7280"/>
+<circle cx="717.1" cy="237" r="3" fill="#6b7280"/>
+<circle cx="757.5" cy="108" r="3" fill="#2563eb"/>
+<circle cx="757.5" cy="151" r="3" fill="#2563eb"/>
+<circle cx="757.5" cy="194" r="3" fill="#2563eb"/>
+<circle cx="757.5" cy="65" r="3" fill="#2563eb"/>
+<circle cx="762.6" cy="323" r="3" fill="#6b7280"/>
+<circle cx="762.6" cy="366" r="3" fill="#6b7280"/>
+<circle cx="762.6" cy="280" r="3" fill="#6b7280"/>
+<circle cx="762.6" cy="237" r="3" fill="#6b7280"/>
+<line x1="76.0" y1="61" x2="84.0" y2="69" stroke="#dc2626" stroke-width="2"/>
+<line x1="76.0" y1="69" x2="84.0" y2="61" stroke="#dc2626" stroke-width="2"/>
+<line x1="292.0" y1="190" x2="300.0" y2="198" stroke="#dc2626" stroke-width="2"/>
+<line x1="292.0" y1="198" x2="300.0" y2="190" stroke="#dc2626" stroke-width="2"/>
+<line x1="508.0" y1="147" x2="516.0" y2="155" stroke="#dc2626" stroke-width="2"/>
+<line x1="508.0" y1="155" x2="516.0" y2="147" stroke="#dc2626" stroke-width="2"/>
+<line x1="580.0" y1="104" x2="588.0" y2="112" stroke="#dc2626" stroke-width="2"/>
+<line x1="580.0" y1="112" x2="588.0" y2="104" stroke="#dc2626" stroke-width="2"/>
+<line x1="796.0" y1="61" x2="804.0" y2="69" stroke="#dc2626" stroke-width="2"/>
+<line x1="796.0" y1="69" x2="804.0" y2="61" stroke="#dc2626" stroke-width="2"/>
+<text x="80.0" y="430" text-anchor="middle" font-size="12" font-family="sans-serif">0</text>
+<text x="260.0" y="430" text-anchor="middle" font-size="12" font-family="sans-serif">25</text>
+<text x="440.0" y="430" text-anchor="middle" font-size="12" font-family="sans-serif">50</text>
+<text x="620.0" y="430" text-anchor="middle" font-size="12" font-family="sans-serif">75</text>
+<text x="800.0" y="430" text-anchor="middle" font-size="12" font-family="sans-serif">100</text>
+<text x="440" y="460" text-anchor="middle" font-size="14" font-family="sans-serif">Time since window start (ms); blue=LL allocation, gray=BE allocation, red X=LL deadline miss at generation</text>
+</svg>

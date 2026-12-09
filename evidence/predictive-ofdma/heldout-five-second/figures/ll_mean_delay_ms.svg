@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500">
+<rect width="900" height="500" fill="white"/>
+<text x="450" y="30" text-anchor="middle" font-size="20" font-family="sans-serif">LL mean delay vs BE load</text>
+<text x="394" y="475" text-anchor="middle" font-size="15" font-family="sans-serif">BE offered load per flow (Mbps)</text>
+<text x="20" y="225" transform="rotate(-90 20 225)" text-anchor="middle" font-size="15" font-family="sans-serif">Delay (ms)</text>
+<line x1="78" y1="395.0" x2="710" y2="395.0" stroke="#e5e7eb"/>
+<text x="70" y="399.0" text-anchor="end" font-size="12" font-family="sans-serif">0.00</text>
+<line x1="78" y1="327.0" x2="710" y2="327.0" stroke="#e5e7eb"/>
+<text x="70" y="331.0" text-anchor="end" font-size="12" font-family="sans-serif">8.04</text>
+<line x1="78" y1="259.0" x2="710" y2="259.0" stroke="#e5e7eb"/>
+<text x="70" y="263.0" text-anchor="end" font-size="12" font-family="sans-serif">16.09</text>
+<line x1="78" y1="191.0" x2="710" y2="191.0" stroke="#e5e7eb"/>
+<text x="70" y="195.0" text-anchor="end" font-size="12" font-family="sans-serif">24.13</text>
+<line x1="78" y1="123.0" x2="710" y2="123.0" stroke="#e5e7eb"/>
+<text x="70" y="127.0" text-anchor="end" font-size="12" font-family="sans-serif">32.17</text>
+<line x1="78" y1="55.0" x2="710" y2="55.0" stroke="#e5e7eb"/>
+<text x="70" y="59.0" text-anchor="end" font-size="12" font-family="sans-serif">40.22</text>
+<text x="394.0" y="418" text-anchor="middle" font-size="12" font-family="sans-serif">12.00</text>
+<polyline points="394.0,368.5" fill="none" stroke="#1f2937" stroke-width="2.5"/>
+<circle cx="394.0" cy="368.5" r="4" fill="#1f2937"/>
+<text x="730" y="55" fill="#1f2937" font-size="13" font-family="sans-serif">rr</text>
+<polyline points="394.0,80.2" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+<circle cx="394.0" cy="80.2" r="4" fill="#dc2626"/>
+<text x="730" y="83" fill="#dc2626" font-size="13" font-family="sans-serif">queue-age</text>
+<polyline points="394.0,368.5" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+<circle cx="394.0" cy="368.5" r="4" fill="#2563eb"/>
+<text x="730" y="111" fill="#2563eb" font-size="13" font-family="sans-serif">edf</text>
+<polyline points="394.0,368.2" fill="none" stroke="#059669" stroke-width="2.5"/>
+<circle cx="394.0" cy="368.2" r="4" fill="#059669"/>
+<text x="730" y="139" fill="#059669" font-size="13" font-family="sans-serif">dabs-batch</text>
+<polyline points="394.0,368.2" fill="none" stroke="#84cc16" stroke-width="2.5"/>
+<circle cx="394.0" cy="368.2" r="4" fill="#84cc16"/>
+<text x="730" y="167" fill="#84cc16" font-size="13" font-family="sans-serif">dabs-fair</text>
+<polyline points="394.0,357.0" fill="none" stroke="#7c3aed" stroke-width="2.5"/>
+<circle cx="394.0" cy="357.0" r="4" fill="#7c3aed"/>
+<text x="730" y="195" fill="#7c3aed" font-size="13" font-family="sans-serif">rap-batch</text>
+<polyline points="394.0,356.8" fill="none" stroke="#ec4899" stroke-width="2.5"/>
+<circle cx="394.0" cy="356.8" r="4" fill="#ec4899"/>
+<text x="730" y="223" fill="#ec4899" font-size="13" font-family="sans-serif">rap-fair</text>
+</svg>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500">
+<rect width="900" height="500" fill="white"/>
+<text x="450" y="30" text-anchor="middle" font-size="20" font-family="sans-serif">DABS versus RAP deadline miss</text>
+<text x="394" y="475" text-anchor="middle" font-size="15" font-family="sans-serif">BE offered load per flow (Mbps)</text>
+<text x="20" y="225" transform="rotate(-90 20 225)" text-anchor="middle" font-size="15" font-family="sans-serif">Miss ratio</text>
+<line x1="78" y1="395.0" x2="710" y2="395.0" stroke="#e5e7eb"/>
+<text x="70" y="399.0" text-anchor="end" font-size="12" font-family="sans-serif">0.00</text>
+<line x1="78" y1="327.0" x2="710" y2="327.0" stroke="#e5e7eb"/>
+<text x="70" y="331.0" text-anchor="end" font-size="12" font-family="sans-serif">0.01</text>
+<line x1="78" y1="259.0" x2="710" y2="259.0" stroke="#e5e7eb"/>
+<text x="70" y="263.0" text-anchor="end" font-size="12" font-family="sans-serif">0.02</text>
+<line x1="78" y1="191.0" x2="710" y2="191.0" stroke="#e5e7eb"/>
+<text x="70" y="195.0" text-anchor="end" font-size="12" font-family="sans-serif">0.03</text>
+<line x1="78" y1="123.0" x2="710" y2="123.0" stroke="#e5e7eb"/>
+<text x="70" y="127.0" text-anchor="end" font-size="12" font-family="sans-serif">0.04</text>
+<line x1="78" y1="55.0" x2="710" y2="55.0" stroke="#e5e7eb"/>
+<text x="70" y="59.0" text-anchor="end" font-size="12" font-family="sans-serif">0.05</text>
+<text x="394.0" y="418" text-anchor="middle" font-size="12" font-family="sans-serif">12.00</text>
+<polyline points="394.0,270.1" fill="none" stroke="#1f2937" stroke-width="2.5"/>
+<circle cx="394.0" cy="270.1" r="4" fill="#1f2937"/>
+<text x="730" y="55" fill="#1f2937" font-size="13" font-family="sans-serif">dabs-batch</text>
+<polyline points="394.0,80.2" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+<circle cx="394.0" cy="80.2" r="4" fill="#dc2626"/>
+<text x="730" y="83" fill="#dc2626" font-size="13" font-family="sans-serif">rap-batch</text>
+</svg>

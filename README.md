@@ -406,3 +406,7 @@ The Technical PM will use Codex to initialize the GitHub repository. **At bootst
 ---
 
 **Ownership:** Technical PM is the final decision-maker for scope, acceptance gates, experiment definitions, integration, and claims presented in the course checkpoint/final report. Program contributors remain responsible for correctness of their respective implementations.
+
+## Predictive OFDMA research extension (PR #17 base)
+
+The research branch adds deterministic DABS and empirical risk-aware RAP scheduling on top of the validated RR/Queue-Age checkpoint. The implementation is a heuristic with observed failure cases; see [design](docs/PREDICTIVE_OFDMA_DESIGN.zh-TW.md), [formulation](docs/MATHEMATICAL_FORMULATION.zh-TW.md), [related work](docs/RELATED_WORK_PREDICTIVE_OFDMA.zh-TW.md), [failure analysis](docs/PREDICTIVE_OFDMA_FAILURE_ANALYSIS.zh-TW.md), and [reproducibility](docs/REPRODUCIBILITY_PREDICTIVE_OFDMA.md). Compact evidence and checksum manifests are under `evidence/predictive-ofdma/`; large raw traces remain ignored in `.local/`.
