@@ -1,5 +1,7 @@
 # Deadline-Aware & Risk-Aware Predictive OFDMA：研究交付報告
 
+> 本文件保留原版 `747783b` 的研究紀錄。簡報如引用正式 5 s 比較，請使用 [審查修正與重跑結果](PREDICTIVE_OFDMA_CORRECTION.zh-TW.md)。
+
 ## 1. 範圍與完成狀態
 
 基於 PR #17 最新 `feature/rr-queue-age-scheduler` commit `b8d3e2db9b496f36b13b6b35daa609b73d940768`，建立 `feature/predictive-risk-aware-ofdma`，延續 ns-3.49 pinned upstream＋tracked patches 管理。**Implemented**：共用候選 state／應用層 deadline tag／BE ACK debt／greedy 與 exhaustive batch search；DABS、RAP、RR、Queue-Age、EDF、P1/P2 proxy 的 11 個 CLI policies；原始與衍生 trace、checksum、校準與圖表腳本。**Compiled**：ns-3 scratch target 與純 C++ 決策單元。**Tested**：18 個 Python unittest（包含 C++20 policy assertions）；所有 121 次矩陣 simulation 均通過既有 acceptance。另有 6 次手動成功 smoke／非回歸模擬。**Experimentally Verified**：BE 12 Mbps、10 ms deadline、RngRun 2–4 的 33 次 5 s paired simulation，以及探索性 1 s 比較。
