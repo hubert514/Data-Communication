@@ -1,0 +1,249 @@
+{
+  "simulation_project_commit": "27d97c09863900ae7bf118659fc9e29a59ea193d",
+  "ns3_commit": "418210e8914e9f6bcb5cddbcc94a2cecb7853b68",
+  "build": {
+    "profile": "optimized",
+    "environment": "WSL2 Ubuntu",
+    "compiler": "GCC 15.2.0",
+    "cmake": "4.2.3",
+    "ninja": "1.13.2"
+  },
+  "matrix_runs_passed": 33,
+  "verified_run_file_sha256_count": 264,
+  "raw_archive_sha256": "3ea2b78ea80af3bcd4ccb663ce0c42d9d9ac51759014d4874359420851a78504",
+  "baseline_comparison_against_747783b": {
+    "be12-run2-rr": {
+      "all_derived_fields_equal": true,
+      "shared_raw_sha256_matches": [
+        "mapping.csv",
+        "packet-events.csv",
+        "scheduler.csv",
+        "phy.csv",
+        "predictive.csv",
+        "predictions.csv",
+        "debt.csv"
+      ]
+    },
+    "be12-run2-queue-age": {
+      "all_derived_fields_equal": true,
+      "shared_raw_sha256_matches": [
+        "mapping.csv",
+        "packet-events.csv",
+        "phy.csv",
+        "predictive.csv",
+        "predictions.csv",
+        "debt.csv"
+      ]
+    },
+    "be12-run3-rr": {
+      "all_derived_fields_equal": true,
+      "shared_raw_sha256_matches": [
+        "mapping.csv",
+        "packet-events.csv",
+        "scheduler.csv",
+        "phy.csv",
+        "predictive.csv",
+        "predictions.csv",
+        "debt.csv"
+      ]
+    },
+    "be12-run3-queue-age": {
+      "all_derived_fields_equal": true,
+      "shared_raw_sha256_matches": [
+        "mapping.csv",
+        "packet-events.csv",
+        "predictive.csv",
+        "predictions.csv",
+        "debt.csv"
+      ]
+    },
+    "be12-run4-rr": {
+      "all_derived_fields_equal": true,
+      "shared_raw_sha256_matches": [
+        "mapping.csv",
+        "packet-events.csv",
+        "scheduler.csv",
+        "phy.csv",
+        "predictive.csv",
+        "predictions.csv",
+        "debt.csv"
+      ]
+    },
+    "be12-run4-queue-age": {
+      "all_derived_fields_equal": true,
+      "shared_raw_sha256_matches": [
+        "mapping.csv",
+        "packet-events.csv",
+        "scheduler.csv",
+        "phy.csv",
+        "predictive.csv",
+        "predictions.csv",
+        "debt.csv"
+      ]
+    }
+  },
+  "baseline_replay_same_toolchain_against_747783b": {
+    "be12-run2-rr": {
+      "all_derived_fields_equal": true,
+      "same_toolchain_raw_files_equal": true,
+      "same_toolchain_raw_files_different": []
+    },
+    "be12-run2-queue-age": {
+      "all_derived_fields_equal": true,
+      "same_toolchain_raw_files_equal": true,
+      "same_toolchain_raw_files_different": []
+    },
+    "be12-run3-rr": {
+      "all_derived_fields_equal": true,
+      "same_toolchain_raw_files_equal": true,
+      "same_toolchain_raw_files_different": []
+    },
+    "be12-run3-queue-age": {
+      "all_derived_fields_equal": true,
+      "same_toolchain_raw_files_equal": true,
+      "same_toolchain_raw_files_different": []
+    },
+    "be12-run4-rr": {
+      "all_derived_fields_equal": true,
+      "same_toolchain_raw_files_equal": true,
+      "same_toolchain_raw_files_different": []
+    },
+    "be12-run4-queue-age": {
+      "all_derived_fields_equal": true,
+      "same_toolchain_raw_files_equal": true,
+      "same_toolchain_raw_files_different": []
+    }
+  },
+  "planned_station_set_verification": {
+    "planned": 36437,
+    "nonempty_plans": 36437,
+    "executed_plans": 36437,
+    "equal_station_sets": 36433,
+    "reduced_station_sets": 4,
+    "unplanned_station_sets": 0,
+    "plans_without_execution": 0
+  },
+  "planned_station_set_verification_by_policy": {
+    "rap-fair": {
+      "planned": 4076,
+      "nonempty_plans": 4076,
+      "executed_plans": 4076,
+      "equal_station_sets": 4076,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "rap-batch": {
+      "planned": 4076,
+      "nonempty_plans": 4076,
+      "executed_plans": 4076,
+      "equal_station_sets": 4076,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "rap-greedy": {
+      "planned": 4076,
+      "nonempty_plans": 4076,
+      "executed_plans": 4076,
+      "equal_station_sets": 4076,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "dabs-fair": {
+      "planned": 3998,
+      "nonempty_plans": 3998,
+      "executed_plans": 3998,
+      "equal_station_sets": 3996,
+      "reduced_station_sets": 2,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "dabs-batch": {
+      "planned": 3998,
+      "nonempty_plans": 3998,
+      "executed_plans": 3998,
+      "equal_station_sets": 3996,
+      "reduced_station_sets": 2,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "dabs-greedy": {
+      "planned": 3985,
+      "nonempty_plans": 3985,
+      "executed_plans": 3985,
+      "equal_station_sets": 3985,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "ll-aware-fairness": {
+      "planned": 4076,
+      "nonempty_plans": 4076,
+      "executed_plans": 4076,
+      "equal_station_sets": 4076,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "ll-aware": {
+      "planned": 4076,
+      "nonempty_plans": 4076,
+      "executed_plans": 4076,
+      "equal_station_sets": 4076,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    },
+    "edf": {
+      "planned": 4076,
+      "nonempty_plans": 4076,
+      "executed_plans": 4076,
+      "equal_station_sets": 4076,
+      "reduced_station_sets": 0,
+      "unplanned_station_sets": 0,
+      "plans_without_execution": 0
+    }
+  },
+  "debt_rows_with_ack_and_no_eligible_head": 47,
+  "rap_batch_ll_head_risk_predictions": {
+    "be12-run4-rap-batch": {
+      "logged": 1996,
+      "empirical_risk_used": 1992
+    },
+    "be12-run3-rap-batch": {
+      "logged": 1996,
+      "empirical_risk_used": 1992
+    },
+    "be12-run2-rap-batch": {
+      "logged": 1996,
+      "empirical_risk_used": 1992
+    }
+  },
+  "rap_batch_vs_rr_normalized_traces_equal": {
+    "run2": {
+      "packet-events.csv": true,
+      "phy.csv": true
+    },
+    "run3": {
+      "packet-events.csv": true,
+      "phy.csv": true
+    },
+    "run4": {
+      "packet-events.csv": true,
+      "phy.csv": true
+    }
+  },
+  "read_only_queue_preview_smoke": "PASSED",
+  "raw_reuse": {
+    "identical_rerun_preserved_metadata_and_row": true,
+    "changed_deadline_rejected": true
+  },
+  "conditional_history_smoke": {
+    "policy": "rap-batch",
+    "duration": "1s",
+    "rng_run": 2,
+    "status": "PASSED"
+  }
+}

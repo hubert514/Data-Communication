@@ -1,5 +1,7 @@
 # Predictive OFDMA 實際結果
 
+> 本文件保留原版 `747783b` 的歷史數據。現行程式的 5 s 比較與報告可採用的結論見 [審查修正與重跑結果](PREDICTIVE_OFDMA_CORRECTION.zh-TW.md)。
+
 ## 資料範圍與可信度
 
 正式比較使用 11 policies × BE 每 flow 12 Mbps × RngRun 2–4 × 5 s，共 **33 次** ns-3.49 下行模擬，全部通過 PR17 的封包、RU、PHY／scheduler 對應 acceptance。每 run 產生 1,996 個 LL application packets（非獨立 replications）；3 個 RNG runs 才是 paired 統計單位。原始 trace 留在 `.local/predictive-matrix-heldout-5s/`，逐 run 數值、mean/SD、SHA256 與 paired bootstrap 描述性 95% 區間見 `evidence/predictive-ofdma/heldout-five-second/`。只有 3 個 runs，區間不能視為跨流量、通道或裝置的外推保證。

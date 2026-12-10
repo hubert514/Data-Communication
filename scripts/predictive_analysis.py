@@ -30,7 +30,7 @@ def jain(values):
     return sum(values) ** 2 / (len(values) * sum(x * x for x in values)) if any(values) else math.nan
 
 
-def analyze_run(path, deadline_ms=10.0, drain_ms=200.0):
+def analyze_run(path, deadline_ms=10.0, drain_ms=200.0, *, expected_policy=None):
     path = Path(path)
     report = validate_existing(path, write_outputs=False)
     if report["validation"]["status"] != "PASSED":
@@ -105,6 +105,15 @@ def analyze_run(path, deadline_ms=10.0, drain_ms=200.0):
     planned = [row for row in predictive if row["phase"] == "planned"]
     planned_by_id = {row["decision_id"]: row for row in planned}
     executed = {row["decision_id"]: row for row in predictive if row["phase"] == "executed"}
+    if expected_policy is not None:
+        if any(row["policy"] != expected_policy for row in predictive):
+            raise RuntimeError(f"Predictive trace policy differs from {expected_policy}: {path}")
+        for decision, plan in planned_by_id.items():
+            execution = executed.get(decision)
+            if execution is None or not plan["aids"]:
+                continue
+            if set(execution["aids"].split(";")) - set(plan["aids"].split(";")):
+                raise RuntimeError(f"Execution added an unplanned station in decision {decision}: {path}")
     ll_by_generation = {}
     for pair in by_packet.values():
         tx = pair.get("tx")
@@ -153,8 +162,8 @@ def analyze_run(path, deadline_ms=10.0, drain_ms=200.0):
                   if row["traffic_class"] == "BE") / len(be_aids) / 1e6
     result = {
         "run_id": events[0]["run_id"],
-        "policy": planned[0]["policy"] if planned else
-                  ("queue-age" if "queue-age" in path.name else "rr"),
+        "policy": expected_policy or (planned[0]["policy"] if planned else
+                                     ("queue-age" if "queue-age" in path.name else "rr")),
         "be_load_mbps_per_flow": be_load,
         "deadline_ms": deadline_ms,
         "ll_sent": tx_ll,

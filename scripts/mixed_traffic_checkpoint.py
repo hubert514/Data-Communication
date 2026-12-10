@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NS3 = ROOT / ".local" / "ns-3"
 TARGET = "scratch/wifi-ofdma-mixed-traffic"
 RAW_FILES = ("mapping.csv", "packet-events.csv", "scheduler.csv", "phy.csv")
+PREDICTIVE_RAW_FILES = RAW_FILES + ("predictive.csv", "predictions.csv", "debt.csv")
+RUN_SCHEMA = "mixed-traffic-run-v2"
+DEFAULT_DRAIN = "200ms"
+DEFAULT_SEED = 1
 
 
 def utc_now():
@@ -322,16 +326,54 @@ def analyze(output_dir, write_outputs=True):
     }
 
 
+def experiment_configuration(args):
+    return {
+        "topology": "1 AP / 8 STA",
+        "traffic_classes": "4 LL / 4 BE",
+        "standard": "802.11ax",
+        "channel_width_mhz": 20,
+        "mcs": 5,
+        "guard_interval_ns": 800,
+        "max_mu_stas": 4,
+        "ll_packet_bytes": 200,
+        "ll_interval_ms": 10,
+        "ll_rate": "160kbps",
+        "be_packet_bytes": 1200,
+        "be_rate": args.be_rate,
+        "duration": args.duration,
+        "drain_time": args.drain_time,
+        "seed": args.seed,
+        "rng_run": args.rng_run,
+        "tid": 0,
+        "access_category": "AC_BE",
+        "ll_deadline_ms": args.deadline_ms,
+        "be_target_ratio": args.be_target_ratio,
+        "conditional_history": args.conditional_history,
+    }
+
+
+def experiment_source():
+    import ns3_tools
+
+    _, patches, _, diff_hash = ns3_tools.verify_checkout()
+    return {
+        "ns3_commit": ns3_tools.LOCK["commit"],
+        "ns3_diff_sha256": diff_hash,
+        "patches": patches,
+        "runner_sha256": sha256(Path(__file__)),
+    }
+
+
 def run_experiment(args):
     if not NS3.is_dir():
         raise RuntimeError(f"ns-3 checkout not found: {NS3}")
+    source = experiment_source()
     output_dir = args.output.resolve()
     if output_dir.exists() and any(output_dir.iterdir()):
         raise RuntimeError(f"Output directory is not empty: {output_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
     use_age = args.scheduler == "queue-age"
     target_args = [
-        TARGET,
         f"--outputDir={output_dir}",
         f"--runId={args.run_id}",
         f"--beRate={args.be_rate}",
@@ -345,12 +387,12 @@ def run_experiment(args):
         f"--beTargetRatio={args.be_target_ratio}",
         f"--conditionalHistory={str(args.conditional_history).lower()}",
     ]
-    command = [str(NS3 / "ns3"), "run", " ".join(target_args)]
+    command = [sys.executable, str(NS3 / "ns3"), "run", TARGET, "--", *target_args]
     started_at = utc_now()
-    with (output_dir / "run.log").open("w", encoding="utf-8") as log:
+    with (output_dir / "run.log").open("x", encoding="utf-8") as log:
         result = subprocess.run(command, cwd=NS3, stdout=log, stderr=subprocess.STDOUT, check=False)
     metadata = {
-        "schema": "mixed-traffic-run-v1",
+        "schema": RUN_SCHEMA,
         "run_id": args.run_id,
         "scheduler": args.scheduler,
         "status": "SIMULATION_PASSED" if result.returncode == 0 else "SIMULATION_FAILED",
@@ -359,29 +401,8 @@ def run_experiment(args):
         "command": command,
         "command_display": shlex.join(command),
         "returncode": result.returncode,
-        "configuration": {
-            "topology": "1 AP / 8 STA",
-            "traffic_classes": "4 LL / 4 BE",
-            "standard": "802.11ax",
-            "channel_width_mhz": 20,
-            "mcs": 5,
-            "guard_interval_ns": 800,
-            "max_mu_stas": 4,
-            "ll_packet_bytes": 200,
-            "ll_interval_ms": 10,
-            "ll_rate": "160kbps",
-            "be_packet_bytes": 1200,
-            "be_rate": args.be_rate,
-            "duration": args.duration,
-            "drain_time": args.drain_time,
-            "seed": args.seed,
-            "rng_run": args.rng_run,
-            "tid": 0,
-            "access_category": "AC_BE",
-            "ll_deadline_ms": args.deadline_ms,
-            "be_target_ratio": args.be_target_ratio,
-            "conditional_history": args.conditional_history,
-        },
+        "configuration": experiment_configuration(args),
+        "source": source,
         "project_sha": git_output("rev-parse", "HEAD"),
         "project_dirty": git_output("status", "--porcelain"),
         "ns3_sha": git_output("rev-parse", "HEAD", cwd=NS3),
@@ -552,12 +573,12 @@ def parse_args():
     run_parser.add_argument("--run-id", required=True)
     run_parser.add_argument("--output", type=Path, required=True)
     run_parser.add_argument("--duration", default="5s")
-    run_parser.add_argument("--drain-time", default="200ms")
+    run_parser.add_argument("--drain-time", default=DEFAULT_DRAIN)
     run_parser.add_argument("--be-rate", default="8Mbps")
     run_parser.add_argument("--deadline-ms", type=float, default=10.0)
     run_parser.add_argument("--be-target-ratio", type=float, default=0.9)
     run_parser.add_argument("--conditional-history", action="store_true")
-    run_parser.add_argument("--seed", type=int, default=1)
+    run_parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     run_parser.add_argument("--rng-run", type=int, default=1)
     run_parser.set_defaults(func=run_experiment)
 

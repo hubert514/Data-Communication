@@ -101,13 +101,15 @@ main()
 
     const auto cold = Choose(eight, history, config, "rap-batch", now);
     assert(cold.riskFallback);
-    history.serviceNs.assign(8, 800000.0);
-    history.opportunityNs.assign(8, 1000000.0);
+    // A finalized PPDU with no preceding opportunity cannot form a timing pair.
+    RecordService(history, 800000.0, 0.0, 0);
+    assert(history.timingSamples.empty() && history.timingByBeCount.empty());
     for (std::size_t beCount = 0; beCount <= 4; ++beCount)
     {
-        history.serviceByBeCount[beCount].assign(8, 800000.0);
-        history.opportunityByBeCount[beCount].assign(8, 1000000.0);
-        history.serviceEwmaByBeCount[beCount] = 800000.0;
+        for (int sample = 0; sample < 8; ++sample)
+        {
+            RecordService(history, 800000.0, 1000000.0, beCount);
+        }
     }
     const auto warm = Choose(eight, history, config, "rap-batch", now);
     assert(!warm.riskFallback);
@@ -121,11 +123,37 @@ main()
                                 0, 8, true) == 1.0);
     assert(EmpiricalProbability(-1.0, 800000.0, history, false, true) == 0.0);
 
+    History paired;
+    RecordService(paired, 200000.0, 100000.0, 1);
+    RecordService(paired, 800000.0, 900000.0, 1);
+    assert(!RiskSamples(paired, 1, 3, true));
+    assert(!RiskSamples(paired, 2, 2, true));
+    assert(EmpiricalProbability(1200000.0, paired.serviceEwmaNs, paired, true,
+                                true, 1, 2) == 0.5);
+    assert(EmpiricalProbability(1200000.0, paired.serviceEwmaByBeCount.at(1), paired,
+                                true, true, 1, 2, true) == 0.5);
+    for (int sample = 1; sample <= 65; ++sample)
+    {
+        RecordService(paired, 1000.0 * sample, 2000.0 * sample, 1);
+    }
+    for (const auto* samples : {&paired.timingSamples, &paired.timingByBeCount.at(1)})
+    {
+        assert(samples->size() == 64 && samples->front().serviceNs == 2000.0);
+        for (const auto& sample : *samples)
+        {
+            assert(sample.opportunityNs == 2.0 * sample.serviceNs);
+        }
+    }
+
     history.beDebtBytes.clear();
     std::map<uint16_t, uint64_t> acknowledged{{5, 300}};
     UpdateDebt(history, eight, acknowledged, 0.01, config);
     assert(std::abs(history.beDebtBytes[5] - 900.0) < 1e-9);
     assert(std::abs(history.beDebtBytes[6] - 1200.0) < 1e-9);
+    auto drained = eight;
+    drained.erase(drained.begin() + 4);
+    UpdateDebt(history, drained, {{5, 300}, {1, 500}}, 0.0, config);
+    assert(history.beDebtBytes[5] == 600.0 && !history.beDebtBytes.contains(1));
     auto idle = eight;
     idle[4].queueBytes = 0;
     UpdateDebt(history, idle, {{5, 900}}, 0.02, config);
