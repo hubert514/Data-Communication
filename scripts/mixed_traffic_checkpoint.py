@@ -374,7 +374,6 @@ def run_experiment(args):
     output_dir.mkdir(parents=True, exist_ok=True)
     use_age = args.scheduler == "queue-age"
     target_args = [
-        TARGET,
         f"--outputDir={output_dir}",
         f"--runId={args.run_id}",
         f"--beRate={args.be_rate}",
@@ -388,9 +387,9 @@ def run_experiment(args):
         f"--beTargetRatio={args.be_target_ratio}",
         f"--conditionalHistory={str(args.conditional_history).lower()}",
     ]
-    command = [sys.executable, str(NS3 / "ns3"), "run", shlex.join(target_args)]
+    command = [sys.executable, str(NS3 / "ns3"), "run", TARGET, "--", *target_args]
     started_at = utc_now()
-    with (output_dir / "run.log").open("w", encoding="utf-8") as log:
+    with (output_dir / "run.log").open("x", encoding="utf-8") as log:
         result = subprocess.run(command, cwd=NS3, stdout=log, stderr=subprocess.STDOUT, check=False)
     metadata = {
         "schema": RUN_SCHEMA,
