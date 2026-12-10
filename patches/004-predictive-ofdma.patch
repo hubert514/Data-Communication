@@ -246,10 +246,10 @@ index 96ae419..096ad62 100644
      TracedCallback<Ptr<const Packet>, const Address&, const Address&> m_txTraceWithAddresses;
 diff --git a/src/wifi/model/he/predictive-policy.h b/src/wifi/model/he/predictive-policy.h
 new file mode 100644
-index 0000000..74062c8
+index 0000000..8f3a783
 --- /dev/null
 +++ b/src/wifi/model/he/predictive-policy.h
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,451 @@
 +/*
 + * SPDX-License-Identifier: GPL-2.0-only
 + * Project-side, side-effect-free decision model for the pinned ns-3.49 patch.
@@ -283,17 +283,54 @@ index 0000000..74062c8
 +    std::size_t rrOrder{};
 +};
 +
++struct TimingSample
++{
++    double serviceNs;
++    double opportunityNs;
++};
++
 +struct History
 +{
 +    double opportunityEwmaNs{1000000.0};
 +    double serviceEwmaNs{800000.0};
-+    std::vector<double> opportunityNs;
-+    std::vector<double> serviceNs;
-+    std::map<std::size_t, std::vector<double>> opportunityByBeCount;
-+    std::map<std::size_t, std::vector<double>> serviceByBeCount;
++    std::vector<TimingSample> timingSamples;
++    std::map<std::size_t, std::vector<TimingSample>> timingByBeCount;
 +    std::map<std::size_t, double> serviceEwmaByBeCount;
 +    std::map<uint16_t, double> beDebtBytes;
 +};
++
++inline void
++RecordService(History& history, double serviceNs, double opportunityNs, std::size_t beCount)
++{
++    history.serviceEwmaNs = 0.2 * serviceNs + 0.8 * history.serviceEwmaNs;
++    auto [it, inserted] = history.serviceEwmaByBeCount.try_emplace(beCount, serviceNs);
++    if (!inserted)
++    {
++        it->second = 0.2 * serviceNs + 0.8 * it->second;
++    }
++    if (opportunityNs <= 0.0)
++    {
++        return; // the first opportunity has no preceding interval
++    }
++    auto append = [sample = TimingSample{serviceNs, opportunityNs}](auto& samples) {
++        if (samples.size() == 64)
++        {
++            samples.erase(samples.begin());
++        }
++        samples.push_back(sample);
++    };
++    append(history.timingSamples);
++    append(history.timingByBeCount[beCount]);
++}
++
++inline const std::vector<TimingSample>*
++RiskSamples(const History& history, std::size_t beCount, std::size_t minimum, bool conditional)
++{
++    const auto it = history.timingByBeCount.find(beCount);
++    const auto* samples = conditional ?
++        (it == history.timingByBeCount.end() ? nullptr : &it->second) : &history.timingSamples;
++    return samples && !samples->empty() && samples->size() >= minimum ? samples : nullptr;
++}
 +
 +struct Config
 +{
@@ -391,32 +428,23 @@ index 0000000..74062c8
 +        return 0.0;
 +    }
 +    const double opportunity = deferred ? history.opportunityEwmaNs : 0.0;
-+    const auto serviceIt = history.serviceByBeCount.find(beCount);
-+    const auto opportunityIt = history.opportunityByBeCount.find(beCount);
-+    const bool conditionalReady = serviceIt != history.serviceByBeCount.end() &&
-+                                  opportunityIt != history.opportunityByBeCount.end() &&
-+                                  serviceIt->second.size() >= minRiskSamples &&
-+                                  opportunityIt->second.size() >= minRiskSamples;
-+    const bool globalReady = history.serviceNs.size() >= minRiskSamples &&
-+                             history.opportunityNs.size() >= minRiskSamples;
-+    if (!useRisk || (conditionalHistory ? !conditionalReady : !globalReady))
++    const auto* samples = useRisk ?
++        RiskSamples(history, beCount, minRiskSamples, conditionalHistory) : nullptr;
++    if (!samples)
 +    {
 +        return projectedServiceNs + opportunity <= slackNs ? 1.0 : 0.0;
 +    }
 +    std::size_t success = 0;
-+    const auto& service = conditionalHistory ? serviceIt->second : history.serviceNs;
-+    const auto& intervals = conditionalHistory ? opportunityIt->second : history.opportunityNs;
-+    const std::size_t count = std::min(service.size(), intervals.size());
 +    const auto meanIt = history.serviceEwmaByBeCount.find(beCount);
 +    const double mean = !conditionalHistory || meanIt == history.serviceEwmaByBeCount.end() ?
 +        history.serviceEwmaNs : meanIt->second;
 +    const double scale = projectedServiceNs / std::max(mean, 1.0);
-+    for (std::size_t j = 0; j < count; ++j)
++    for (const auto& sample : *samples)
 +    {
-+        const double time = service[j] * scale + (deferred ? intervals[j] : 0.0);
++        const double time = sample.serviceNs * scale + (deferred ? sample.opportunityNs : 0.0);
 +        success += (time <= slackNs);
 +    }
-+    return count ? static_cast<double>(success) / count : 0.0;
++    return static_cast<double>(success) / samples->size();
 +}
 +
 +inline double
@@ -638,17 +666,8 @@ index 0000000..74062c8
 +                ++beCount;
 +            }
 +        }
-+        if (config.conditionalHistory)
-+        {
-+            const auto it = history.serviceByBeCount.find(beCount);
-+            result.riskFallback = it == history.serviceByBeCount.end() ||
-+                                  it->second.size() < config.minRiskSamples;
-+        }
-+        else
-+        {
-+            result.riskFallback = history.serviceNs.size() < config.minRiskSamples ||
-+                                  history.opportunityNs.size() < config.minRiskSamples;
-+        }
++        result.riskFallback =
++            !RiskSamples(history, beCount, config.minRiskSamples, config.conditionalHistory);
 +    }
 +    return result;
 +}
@@ -667,13 +686,15 @@ index 0000000..74062c8
 +        {
 +            continue;
 +        }
-+        auto& debt = history.beDebtBytes[candidate.aid];
-+        const double demand = candidate.queueBytes ?
++        history.beDebtBytes[candidate.aid] +=
 +            std::min(config.beTargetBytesPerSecond * elapsedSeconds,
-+                     static_cast<double>(candidate.queueBytes)) : 0.0;
-+        const auto it = acknowledgedBytes.find(candidate.aid);
++                     static_cast<double>(candidate.queueBytes));
++    }
++    for (auto& [aid, debt] : history.beDebtBytes)
++    {
++        const auto it = acknowledgedBytes.find(aid);
 +        const double acknowledged = it == acknowledgedBytes.end() ? 0.0 : it->second;
-+        debt = std::clamp(debt + demand - acknowledged, 0.0, 100000.0);
++        debt = std::clamp(debt - acknowledged, 0.0, 100000.0);
 +    }
 +}
 +
@@ -681,7 +702,7 @@ index 0000000..74062c8
 +
 +#endif
 diff --git a/src/wifi/model/he/rr-multi-user-scheduler.cc b/src/wifi/model/he/rr-multi-user-scheduler.cc
-index 9f0da3e..ae30714 100644
+index 9f0da3e..0596055 100644
 --- a/src/wifi/model/he/rr-multi-user-scheduler.cc
 +++ b/src/wifi/model/he/rr-multi-user-scheduler.cc
 @@ -14,13 +14,16 @@
@@ -775,7 +796,7 @@ index 9f0da3e..ae30714 100644
      MultiUserScheduler::DoDispose();
  }
  
-@@ -829,6 +876,10 @@ RrMultiUserScheduler::TrySendingDlMuPpdu()
+@@ -829,6 +876,15 @@ RrMultiUserScheduler::TrySendingDlMuPpdu()
      {
          ApplyQueueAgePriority(primaryAc, tids);
      }
@@ -783,10 +804,29 @@ index 9f0da3e..ae30714 100644
 +    {
 +        ApplyPredictivePriority(primaryAc, tids);
 +    }
++    const bool hasPlan = !m_plannedAids.empty();
++    if (hasPlan)
++    {
++        count = std::min(count, m_plannedAids.size());
++    }
  
      Ptr<HeConfiguration> heConfiguration = m_apMac->GetHeConfiguration();
      NS_ASSERT(heConfiguration);
-@@ -1017,6 +1068,215 @@ RrMultiUserScheduler::ApplyQueueAgePriority(AcIndex primaryAc, const std::vector
+@@ -856,6 +912,13 @@ RrMultiUserScheduler::TrySendingDlMuPpdu()
+            m_candidates.size() <
+                std::min(static_cast<std::size_t>(m_nStations), count + nCentral26TonesRus))
+     {
++        if (hasPlan &&
++            std::find(m_plannedAids.begin(), m_plannedAids.end(), staIt->aid) ==
++                m_plannedAids.end())
++        {
++            ++staIt;
++            continue;
++        }
+         NS_LOG_DEBUG("Next candidate STA (MAC=" << staIt->address << ", AID=" << staIt->aid << ")");
+ 
+         if (m_txParams.m_txVector.GetPreambleType() == WIFI_PREAMBLE_EHT_MU &&
+@@ -1017,6 +1080,218 @@ RrMultiUserScheduler::ApplyQueueAgePriority(AcIndex primaryAc, const std::vector
      });
  }
  
@@ -795,7 +835,8 @@ index 9f0da3e..ae30714 100644
 +{
 +    // This callback fires only after normal ACK or BlockAck confirmation.
 +    // A-MPDU members are reported individually by WifiMac.
-+    if (!mpdu || !mpdu->GetHeader().IsQosData())
++    if (!mpdu || !mpdu->GetHeader().IsQosData() || m_llAids.empty() ||
++        !predictive::IsPredictive(m_predictivePolicy))
 +    {
 +        return;
 +    }
@@ -806,7 +847,10 @@ index 9f0da3e..ae30714 100644
 +        {
 +            if (station.address == receiver)
 +            {
-+                m_acknowledgedBytes[station.aid] += mpdu->GetPacket()->GetSize();
++                if (!m_llAids.contains(station.aid))
++                {
++                    m_acknowledgedBytes[station.aid] += mpdu->GetPacket()->GetSize();
++                }
 +                return;
 +            }
 +        }
@@ -819,27 +863,21 @@ index 9f0da3e..ae30714 100644
 +{
 +    m_plannedAids.clear();
 +    m_plannedServiceNs = 0.0;
++    m_decisionRuntimeNs = 0;
++    m_lastOpportunityIntervalNs = 0.0;
 +    m_applicationTimestampAvailable = true;
 +    if (m_llAids.empty())
 +    {
 +        return; // mapping was not supplied; retain the original RR order
 +    }
 +    const auto now = Simulator::Now();
-+    const double elapsedSeconds = m_previousOpportunity.IsZero() ? 0.0 :
-+        (now - m_previousOpportunity).GetSeconds();
-+    m_lastOpportunityIntervalNs = elapsedSeconds * 1e9;
 +    if (!m_previousOpportunity.IsZero())
 +    {
-+        const double intervalNs = (now - m_previousOpportunity).GetNanoSeconds();
++        m_lastOpportunityIntervalNs = (now - m_previousOpportunity).GetNanoSeconds();
 +        m_predictiveHistory.opportunityEwmaNs =
-+            0.2 * intervalNs + 0.8 * m_predictiveHistory.opportunityEwmaNs;
-+        auto& samples = m_predictiveHistory.opportunityNs;
-+        samples.push_back(intervalNs);
-+        if (samples.size() > 64)
-+        {
-+            samples.erase(samples.begin());
-+        }
++            0.2 * m_lastOpportunityIntervalNs + 0.8 * m_predictiveHistory.opportunityEwmaNs;
 +    }
++    const double elapsedSeconds = m_lastOpportunityIntervalNs / 1e9;
 +    m_previousOpportunity = now;
 +
 +    std::vector<predictive::Candidate> candidates;
@@ -854,8 +892,10 @@ index 9f0da3e..ae30714 100644
 +            }
 +            const auto ac = QosUtilsMapTidToAc(tid);
 +            auto mpdu = m_apMac->GetQosTxop(ac)->PeekNextMpdu(m_linkId,
-+                                                                tid,
-+                                                                station.address);
++                                                           tid,
++                                                           station.address,
++                                                           nullptr,
++                                                           true);
 +            if (!mpdu)
 +            {
 +                continue;
@@ -884,10 +924,6 @@ index 9f0da3e..ae30714 100644
 +        }
 +        ++rrOrder;
 +    }
-+    if (!m_applicationTimestampAvailable)
-+    {
-+        return; // never relabel MAC age as an end-to-end application deadline
-+    }
 +    predictive::Config config;
 +    config.llDeadlineNs = m_llDeadline.GetNanoSeconds();
 +    config.maxStations = m_nStations;
@@ -898,20 +934,27 @@ index 9f0da3e..ae30714 100644
 +                           m_acknowledgedBytes,
 +                           elapsedSeconds,
 +                           config);
-+    for (const auto& candidate : candidates)
++    for (const auto& [aid, debt] : m_predictiveHistory.beDebtBytes)
 +    {
-+        if (candidate.ll)
++        const auto candidate = std::find_if(candidates.begin(), candidates.end(),
++                                            [aid](const auto& entry) { return entry.aid == aid; });
++        const auto ack = m_acknowledgedBytes.find(aid);
++        if (candidate == candidates.end() && ack == m_acknowledgedBytes.end())
 +        {
 +            continue;
 +        }
 +        m_debtObservation(m_currentObservationDecision,
-+                          candidate.aid,
-+                          candidate.queueBytes,
-+                          m_acknowledgedBytes[candidate.aid],
++                          aid,
++                          candidate == candidates.end() ? 0 : candidate->queueBytes,
++                          ack == m_acknowledgedBytes.end() ? 0 : ack->second,
 +                          elapsedSeconds,
-+                          m_predictiveHistory.beDebtBytes[candidate.aid]);
++                          debt);
 +    }
 +    m_acknowledgedBytes.clear();
++    if (!m_applicationTimestampAvailable)
++    {
++        return; // never relabel MAC age as an end-to-end application deadline
++    }
 +    const auto searchStart = std::chrono::steady_clock::now();
 +    const auto result = predictive::Choose(candidates,
 +                                            m_predictiveHistory,
@@ -1002,41 +1045,20 @@ index 9f0da3e..ae30714 100644
  void
  RrMultiUserScheduler::TraceCandidateObservation(const MasterInfo& info,
                                                  int16_t tid,
-@@ -1296,6 +1556,57 @@ RrMultiUserScheduler::ComputeDlMuInfo()
+@@ -1296,6 +1571,36 @@ RrMultiUserScheduler::ComputeDlMuInfo()
      }
  
      NS_ASSERT(dlMuInfo.txParams.m_txDuration.has_value());
 +    if (predictive::IsPredictive(m_predictivePolicy))
 +    {
 +        const double actualNs = dlMuInfo.txParams.m_txDuration->GetNanoSeconds();
-+        m_predictiveHistory.serviceEwmaNs =
-+            0.2 * actualNs + 0.8 * m_predictiveHistory.serviceEwmaNs;
-+        auto& samples = m_predictiveHistory.serviceNs;
-+        samples.push_back(actualNs);
-+        if (samples.size() > 64)
-+        {
-+            samples.erase(samples.begin());
-+        }
 +        const auto beCount = std::count_if(m_candidates.begin(),
 +                                          m_candidates.end(),
 +                                          [this](const auto& candidate) {
 +                                              return !m_llAids.contains(candidate.first->aid);
 +                                          });
-+        auto& conditionalEwma = m_predictiveHistory.serviceEwmaByBeCount[beCount];
-+        conditionalEwma = conditionalEwma == 0.0 ?
-+            actualNs : 0.2 * actualNs + 0.8 * conditionalEwma;
-+        if (m_lastOpportunityIntervalNs > 0.0)
-+        {
-+            auto& serviceSamples = m_predictiveHistory.serviceByBeCount[beCount];
-+            auto& intervalSamples = m_predictiveHistory.opportunityByBeCount[beCount];
-+            serviceSamples.push_back(actualNs);
-+            intervalSamples.push_back(m_lastOpportunityIntervalNs);
-+            if (serviceSamples.size() > 64)
-+            {
-+                serviceSamples.erase(serviceSamples.begin());
-+                intervalSamples.erase(intervalSamples.begin());
-+            }
-+        }
++        predictive::RecordService(m_predictiveHistory, actualNs, m_lastOpportunityIntervalNs,
++                                  beCount);
 +        std::ostringstream actualAids;
 +        std::size_t index = 0;
 +        for (const auto& candidate : m_candidates)
@@ -1131,3 +1153,155 @@ index 8f474c5..d83dded 100644
      uint32_t m_ulPsduSize;       //!< the size in byte of the solicited PSDU
      std::map<AcIndex, std::list<MasterInfo>>
          m_staListDl;                       //!< Per-AC list of stations (next to serve for DL first)
+diff --git a/src/wifi/model/qos-txop.cc b/src/wifi/model/qos-txop.cc
+index f07bac4..3653c31 100644
+--- a/src/wifi/model/qos-txop.cc
++++ b/src/wifi/model/qos-txop.cc
+@@ -382,15 +382,19 @@ QosTxop::IsQosOldPacket(Ptr<const WifiMpdu> mpdu)
+ }
+ 
+ Ptr<WifiMpdu>
+-QosTxop::PeekNextMpdu(uint8_t linkId, uint8_t tid, Mac48Address recipient, Ptr<const WifiMpdu> mpdu)
++QosTxop::PeekNextMpdu(uint8_t linkId,
++                     uint8_t tid,
++                     Mac48Address recipient,
++                     Ptr<const WifiMpdu> mpdu,
++                     bool readOnly)
+ {
+     NS_LOG_FUNCTION(this << +linkId << +tid << recipient << mpdu);
+ 
+     // lambda to peek the next frame
+-    auto peek = [this, &linkId, &tid, &recipient, &mpdu]() -> Ptr<WifiMpdu> {
++    auto peek = [this, linkId, tid, recipient, &mpdu, readOnly]() -> Ptr<WifiMpdu> {
+         if (tid == 8 && recipient.IsBroadcast()) // undefined TID and recipient
+         {
+-            return m_queue->PeekFirstAvailable(linkId, mpdu);
++            return readOnly ? nullptr : m_queue->PeekFirstAvailable(linkId, mpdu);
+         }
+         const auto queueId =
+             recipient.IsGroup()
+@@ -402,7 +406,7 @@ QosTxop::PeekNextMpdu(uint8_t linkId, uint8_t tid, Mac48Address recipient, Ptr<c
+         if (auto mask = m_mac->GetMacQueueScheduler()->GetQueueLinkMask(m_ac, queueId, linkId);
+             mask && mask->none())
+         {
+-            return m_queue->PeekByQueueId(queueId, mpdu);
++            return m_queue->PeekByQueueId(queueId, mpdu, readOnly);
+         }
+         return nullptr;
+     };
+@@ -422,14 +426,20 @@ QosTxop::PeekNextMpdu(uint8_t linkId, uint8_t tid, Mac48Address recipient, Ptr<c
+ 
+         if (item->HasSeqNoAssigned() && IsQosOldPacket(item))
+         {
+-            NS_LOG_DEBUG("Removing an old packet from EDCA queue: " << *item);
+-            if (!m_droppedMpduCallback.IsNull())
++            if (!readOnly)
+             {
+-                m_droppedMpduCallback(WIFI_MAC_DROP_QOS_OLD_PACKET, item);
++                NS_LOG_DEBUG("Removing an old packet from EDCA queue: " << *item);
++                if (!m_droppedMpduCallback.IsNull())
++                {
++                    m_droppedMpduCallback(WIFI_MAC_DROP_QOS_OLD_PACKET, item);
++                }
+             }
+             mpdu = item;
+             item = peek();
+-            m_queue->Remove(mpdu);
++            if (!readOnly)
++            {
++                m_queue->Remove(mpdu);
++            }
+             continue;
+         }
+ 
+@@ -511,7 +521,7 @@ QosTxop::PeekNextMpdu(uint8_t linkId, uint8_t tid, Mac48Address recipient, Ptr<c
+     }
+ 
+     // Assign a sequence number if this is not a fragment nor it already has one assigned
+-    if (!item->IsFragment() && !item->HasSeqNoAssigned())
++    if (!readOnly && !item->IsFragment() && !item->HasSeqNoAssigned())
+     {
+         hdr.SetSequenceNumber(sequence);
+     }
+diff --git a/src/wifi/model/qos-txop.h b/src/wifi/model/qos-txop.h
+index 6c8b628..1b627e6 100644
+--- a/src/wifi/model/qos-txop.h
++++ b/src/wifi/model/qos-txop.h
+@@ -262,12 +262,14 @@ class WIFI_EXPORT QosTxop : public Txop
+      * @param tid traffic ID.
+      * @param recipient the receiver station address.
+      * @param mpdu the MPDU after which the search starts from
++     * @param readOnly preview a specific TID and recipient without queue or header changes
+      * @returns the peeked frame.
+      */
+     Ptr<WifiMpdu> PeekNextMpdu(uint8_t linkId,
+                                uint8_t tid = 8,
+                                Mac48Address recipient = Mac48Address::GetBroadcast(),
+-                               Ptr<const WifiMpdu> mpdu = nullptr);
++                               Ptr<const WifiMpdu> mpdu = nullptr,
++                               bool readOnly = false);
+     /**
+      * Prepare the frame to transmit on the given link starting from the MPDU that has been
+      * previously peeked by calling PeekNextMpdu. A frame is only returned if it meets the
+diff --git a/src/wifi/model/wifi-mac-queue.cc b/src/wifi/model/wifi-mac-queue.cc
+index 686da28..cb22124 100644
+--- a/src/wifi/model/wifi-mac-queue.cc
++++ b/src/wifi/model/wifi-mac-queue.cc
+@@ -332,20 +332,35 @@ WifiMacQueue::PeekByTidAndAddress(uint8_t tid,
+ }
+ 
+ Ptr<WifiMpdu>
+-WifiMacQueue::PeekByQueueId(const WifiContainerQueueId& queueId, Ptr<const WifiMpdu> item) const
++WifiMacQueue::PeekByQueueId(const WifiContainerQueueId& queueId,
++                           Ptr<const WifiMpdu> item,
++                           bool readOnly) const
+ {
+     NS_LOG_FUNCTION(this << queueId << item);
+     NS_ASSERT(!item || (item->IsQueued() && WifiMacQueueContainer::GetQueueId(item) == queueId));
+ 
+     // Remove MPDUs with expired lifetime if we are looking for the first MPDU in the queue
+-    if (!item)
++    if (readOnly && GetNBytes(queueId) == 0)
++    {
++        return nullptr;
++    }
++    if (!item && !readOnly)
+     {
+         ExtractExpiredMpdus(queueId);
+     }
+ 
+-    auto it = (item ? std::next(GetIt(item)) : GetContainer().GetQueue(queueId).cbegin());
++    const auto& queue = GetContainer().GetQueue(queueId);
++    auto it = item ? std::next(GetIt(item)) : queue.cbegin();
++    if (readOnly)
++    {
++        const auto now = Simulator::Now();
++        while (it != queue.cend() && it->expiryTime <= now && it->inflights.empty())
++        {
++            ++it;
++        }
++    }
+ 
+-    if (it == GetContainer().GetQueue(queueId).cend())
++    if (it == queue.cend())
+     {
+         NS_LOG_DEBUG("The queue is empty");
+         return nullptr;
+diff --git a/src/wifi/model/wifi-mac-queue.h b/src/wifi/model/wifi-mac-queue.h
+index 660d11d..29a7e84 100644
+--- a/src/wifi/model/wifi-mac-queue.h
++++ b/src/wifi/model/wifi-mac-queue.h
+@@ -173,10 +173,12 @@ class WIFI_EXPORT WifiMacQueue : public Queue<WifiMpdu, ns3::WifiMacQueueContain
+      *
+      * @param queueId the given queue ID
+      * @param item the item after which the search starts from
++     * @param readOnly skip expired non-inflight MPDUs without extracting them
+      * @return the peeked packet or nullptr if no packet was found
+      */
+     Ptr<WifiMpdu> PeekByQueueId(const WifiContainerQueueId& queueId,
+-                                Ptr<const WifiMpdu> item = nullptr) const;
++                                Ptr<const WifiMpdu> item = nullptr,
++                                bool readOnly = false) const;
+ 
+     /**
+      * Return first available packet for transmission on the given link. If <i>item</i>

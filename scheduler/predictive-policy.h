@@ -31,17 +31,54 @@ struct Candidate
     std::size_t rrOrder{};
 };
 
+struct TimingSample
+{
+    double serviceNs;
+    double opportunityNs;
+};
+
 struct History
 {
     double opportunityEwmaNs{1000000.0};
     double serviceEwmaNs{800000.0};
-    std::vector<double> opportunityNs;
-    std::vector<double> serviceNs;
-    std::map<std::size_t, std::vector<double>> opportunityByBeCount;
-    std::map<std::size_t, std::vector<double>> serviceByBeCount;
+    std::vector<TimingSample> timingSamples;
+    std::map<std::size_t, std::vector<TimingSample>> timingByBeCount;
     std::map<std::size_t, double> serviceEwmaByBeCount;
     std::map<uint16_t, double> beDebtBytes;
 };
+
+inline void
+RecordService(History& history, double serviceNs, double opportunityNs, std::size_t beCount)
+{
+    history.serviceEwmaNs = 0.2 * serviceNs + 0.8 * history.serviceEwmaNs;
+    auto [it, inserted] = history.serviceEwmaByBeCount.try_emplace(beCount, serviceNs);
+    if (!inserted)
+    {
+        it->second = 0.2 * serviceNs + 0.8 * it->second;
+    }
+    if (opportunityNs <= 0.0)
+    {
+        return; // the first opportunity has no preceding interval
+    }
+    auto append = [sample = TimingSample{serviceNs, opportunityNs}](auto& samples) {
+        if (samples.size() == 64)
+        {
+            samples.erase(samples.begin());
+        }
+        samples.push_back(sample);
+    };
+    append(history.timingSamples);
+    append(history.timingByBeCount[beCount]);
+}
+
+inline const std::vector<TimingSample>*
+RiskSamples(const History& history, std::size_t beCount, std::size_t minimum, bool conditional)
+{
+    const auto it = history.timingByBeCount.find(beCount);
+    const auto* samples = conditional ?
+        (it == history.timingByBeCount.end() ? nullptr : &it->second) : &history.timingSamples;
+    return samples && !samples->empty() && samples->size() >= minimum ? samples : nullptr;
+}
 
 struct Config
 {
@@ -139,32 +176,23 @@ EmpiricalProbability(double slackNs,
         return 0.0;
     }
     const double opportunity = deferred ? history.opportunityEwmaNs : 0.0;
-    const auto serviceIt = history.serviceByBeCount.find(beCount);
-    const auto opportunityIt = history.opportunityByBeCount.find(beCount);
-    const bool conditionalReady = serviceIt != history.serviceByBeCount.end() &&
-                                  opportunityIt != history.opportunityByBeCount.end() &&
-                                  serviceIt->second.size() >= minRiskSamples &&
-                                  opportunityIt->second.size() >= minRiskSamples;
-    const bool globalReady = history.serviceNs.size() >= minRiskSamples &&
-                             history.opportunityNs.size() >= minRiskSamples;
-    if (!useRisk || (conditionalHistory ? !conditionalReady : !globalReady))
+    const auto* samples = useRisk ?
+        RiskSamples(history, beCount, minRiskSamples, conditionalHistory) : nullptr;
+    if (!samples)
     {
         return projectedServiceNs + opportunity <= slackNs ? 1.0 : 0.0;
     }
     std::size_t success = 0;
-    const auto& service = conditionalHistory ? serviceIt->second : history.serviceNs;
-    const auto& intervals = conditionalHistory ? opportunityIt->second : history.opportunityNs;
-    const std::size_t count = std::min(service.size(), intervals.size());
     const auto meanIt = history.serviceEwmaByBeCount.find(beCount);
     const double mean = !conditionalHistory || meanIt == history.serviceEwmaByBeCount.end() ?
         history.serviceEwmaNs : meanIt->second;
     const double scale = projectedServiceNs / std::max(mean, 1.0);
-    for (std::size_t j = 0; j < count; ++j)
+    for (const auto& sample : *samples)
     {
-        const double time = service[j] * scale + (deferred ? intervals[j] : 0.0);
+        const double time = sample.serviceNs * scale + (deferred ? sample.opportunityNs : 0.0);
         success += (time <= slackNs);
     }
-    return count ? static_cast<double>(success) / count : 0.0;
+    return static_cast<double>(success) / samples->size();
 }
 
 inline double
@@ -386,17 +414,8 @@ Choose(const std::vector<Candidate>& candidates,
                 ++beCount;
             }
         }
-        if (config.conditionalHistory)
-        {
-            const auto it = history.serviceByBeCount.find(beCount);
-            result.riskFallback = it == history.serviceByBeCount.end() ||
-                                  it->second.size() < config.minRiskSamples;
-        }
-        else
-        {
-            result.riskFallback = history.serviceNs.size() < config.minRiskSamples ||
-                                  history.opportunityNs.size() < config.minRiskSamples;
-        }
+        result.riskFallback =
+            !RiskSamples(history, beCount, config.minRiskSamples, config.conditionalHistory);
     }
     return result;
 }
@@ -415,13 +434,15 @@ UpdateDebt(History& history,
         {
             continue;
         }
-        auto& debt = history.beDebtBytes[candidate.aid];
-        const double demand = candidate.queueBytes ?
+        history.beDebtBytes[candidate.aid] +=
             std::min(config.beTargetBytesPerSecond * elapsedSeconds,
-                     static_cast<double>(candidate.queueBytes)) : 0.0;
-        const auto it = acknowledgedBytes.find(candidate.aid);
+                     static_cast<double>(candidate.queueBytes));
+    }
+    for (auto& [aid, debt] : history.beDebtBytes)
+    {
+        const auto it = acknowledgedBytes.find(aid);
         const double acknowledged = it == acknowledgedBytes.end() ? 0.0 : it->second;
-        debt = std::clamp(debt + demand - acknowledged, 0.0, 100000.0);
+        debt = std::clamp(debt - acknowledged, 0.0, 100000.0);
     }
 }
 
